@@ -78,7 +78,7 @@ class MiPushProtocolTest {
             serviceToken = "tok123",
             ssecurity = "sec456",
         )
-        val expected = TokenManager.sha1Base64(
+        val expected = XiaomiTokenManager.sha1Base64(
             "XIAOMI-PASS&chid=2&client_attrs=&cloud_attrs=&from=100001@xiaomi.com/MiClaw-Shared-dev0&id=xas_1700000000_0&kick=0&to=xiaomi.com&token=tok123&sec456"
         )
         assertEquals(expected, sig)

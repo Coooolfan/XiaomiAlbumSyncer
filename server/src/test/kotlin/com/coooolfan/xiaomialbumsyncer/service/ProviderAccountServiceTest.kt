@@ -13,7 +13,7 @@ import com.coooolfan.xiaomialbumsyncer.model.dto.XiaomiAccountInput
 import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiAuthState
 import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiDeviceId
 import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiPassToken
-import com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager
+import com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiTokenManager
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.babyfish.jimmer.UnloadedException
@@ -173,7 +173,7 @@ class ProviderAccountServiceTest {
             val reconciled = mutableListOf<Long?>()
             val service = ProviderAccountService(
                 sql = sql,
-                tokenManager = TokenManager(sql, notify),
+                tokenManager = XiaomiTokenManager(sql, notify),
                 icloud = ICloudAccountService(sql, notify, ICloudApiProperties()),
             ).apply {
                 reconcilePush = { accountId -> reconciled += accountId }

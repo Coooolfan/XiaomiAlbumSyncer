@@ -6,7 +6,7 @@ import com.coooolfan.xiaomialbumsyncer.icloud.ICloudPhotos
 import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.service.CloudMediaService
 import com.coooolfan.xiaomialbumsyncer.service.NotifyService
-import com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager
+import com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiTokenManager
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
@@ -132,7 +132,7 @@ class VerificationStageTest {
                 setDatabaseNamingStrategy(DefaultDatabaseNamingStrategy.LOWER_CASE)
             }
             val notify = NotifyService(sql)
-            val media = CloudMediaService(sql, XiaoMiApi(TokenManager(sql, notify)), ICloudPhotos(ICloudAccountService(sql, notify, ICloudApiProperties())))
+            val media = CloudMediaService(sql, XiaoMiApi(XiaomiTokenManager(sql, notify)), ICloudPhotos(ICloudAccountService(sql, notify, ICloudApiProperties())))
             val account = sql.saveCommand(ProviderAccount {
                 this.provider = provider
                 nickname = "test"

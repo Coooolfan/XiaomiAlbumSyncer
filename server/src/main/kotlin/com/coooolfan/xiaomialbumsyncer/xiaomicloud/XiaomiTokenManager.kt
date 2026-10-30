@@ -17,6 +17,8 @@ import com.coooolfan.xiaomialbumsyncer.utils.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import okhttp3.Cookie
+import okhttp3.HttpUrl
 import okhttp3.Request
 import org.babyfish.jimmer.sql.kt.KSqlClient
 import org.babyfish.jimmer.sql.kt.ast.expression.eq
@@ -40,14 +42,14 @@ data class MiPushAuth(
 class PassTokenExpiredException(message: String) : RuntimeException(message)
 
 @Managed
-class TokenManager(private val sql: KSqlClient, private val notifyService: NotifyService) {
+class XiaomiTokenManager(private val sql: KSqlClient, private val notifyService: NotifyService) {
 
     @Inject
     private lateinit var apiProperties: XiaomiApiProperties
 
-    private val log = org.slf4j.LoggerFactory.getLogger(TokenManager::class.java)
+    private val log = org.slf4j.LoggerFactory.getLogger(XiaomiTokenManager::class.java)
 
-    private val tokenCache = ConcurrentHashMap<Long, CachedEntry<Pair<String, String>>>()
+    private val tokenCache = ConcurrentHashMap<Long, CachedEntry<CachedToken>>()
     private val pushAuthCache = ConcurrentHashMap<Long, CachedEntry<MiPushAuth>>()
 
     // passToken 失效告警为一次性事件，避免每次定时任务失败都重复推送
@@ -58,11 +60,14 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
         val lastFreshenTime: Instant,
     )
 
+    data class CachedToken(val userId: String, val serviceToken: String, val cookies: List<Cookie>)
+
     fun getAuthPair(accountId: Long): Pair<String, String> =
         getOrRefresh(tokenCache, accountId) { account ->
             log.info("账号 {} 的 Service token 已过期或不存在，重新获取中...", accountId)
-            account.userId to genServiceToken(account)
-        }
+            val (token, cookies) = genServiceToken(account)
+            CachedToken(account.userId, token, cookies)
+        }.let { it.userId to it.serviceToken }
 
     fun invalidateToken(accountId: Long) {
         tokenCache.remove(accountId)
@@ -106,7 +111,18 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
         return Instant.now().isAfter(lastFreshenTime.plusSeconds(60 * 10))
     }
 
-    private fun genServiceToken(account: ProviderAccount): String {
+    fun cookieHeader(accountId: Long, url: HttpUrl): String {
+        val (userId, serviceToken) = getAuthPair(accountId)
+        val values = linkedMapOf<String, String>()
+        tokenCache[accountId]?.value?.cookies?.filter { it.matches(url) && it.expiresAt > System.currentTimeMillis() }
+            ?.forEach { values[it.name] = it.value }
+        values["userId"] = userId
+        values["serviceToken"] = serviceToken
+        return withCookie(*values.toList().toTypedArray())
+    }
+
+    private fun genServiceToken(account: ProviderAccount): Pair<String, List<Cookie>> {
+        val sessionCookies = mutableListOf<Cookie>()
 
         val (passToken, deviceId) = resolveXiaomiCredentials(account)
         val userId = account.userId
@@ -120,6 +136,7 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
             .build()
         val loginUrl = client().newCall(preLoginReq).execute().use { res ->
             throwIfNotSuccess(res.code)
+            sessionCookies += Cookie.parseAll(res.request.url, res.headers)
             Solon.context().objectMapper.readTree(res.body)
         }.at("/data/loginUrl").asText()
 
@@ -127,19 +144,11 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
         val loginReq = Request.Builder().url(loginUrl).ua()
             .header("Cookie", withCookie("userId" to userId, "deviceId" to deviceId, "passToken" to passToken)).get()
             .build()
-        val (location, loginResMeta) = client().newCall(loginReq).execute().use { res ->
-            val code = res.code
-            val headers = res.headers.toString()
-            val body = res.body.string()
-            throwIfNotSuccess(code)
-            res.header("Location") to Triple(code, headers, body)
-        }
-        val (loginResCode, loginResHeaders, loginResDebugBody) = loginResMeta
-
-        if (location == null) {
-            log.error("loginResStatusCode: $loginResCode body: $loginResDebugBody headers: $loginResHeaders")
-            error("no Location header")
-        }
+        val location = client().newCall(loginReq).execute().use { res ->
+            throwIfNotSuccess(res.code)
+            sessionCookies += Cookie.parseAll(res.request.url, res.headers)
+            res.header("Location")
+        } ?: error("小米登录响应缺少跳转地址")
 
         // 步骤三：获取 serviceToken
         val tokenReq = Request.Builder().url(location).ua()
@@ -147,6 +156,7 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
             .build()
         val setCookies = client().newCall(tokenReq).execute().use { res ->
             throwIfNotSuccess(res.code)
+            sessionCookies += Cookie.parseAll(res.request.url, res.headers)
             res.headers("Set-Cookie")
         }
 
@@ -163,7 +173,7 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
 
         log.info("serviceToken 获取成功")
 
-        return serviceToken
+        return serviceToken to sessionCookies
 
     }
 

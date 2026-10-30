@@ -10,6 +10,7 @@ import Dialog from 'primevue/dialog'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import ICloudLoginForm from '@/components/settings/ICloudLoginForm.vue'
+import XiaomiE2eeForm from '@/components/settings/XiaomiE2eeForm.vue'
 import SettingSection from '@/components/settings/SettingSection.vue'
 import OptionCard from '@/components/OptionCard.vue'
 import { useToast } from 'primevue/usetoast'
@@ -38,6 +39,8 @@ const authStateSeverity: Record<string, 'success' | 'secondary' | 'warn' | 'dang
   MFA_REQUIRED: 'warn',
   SESSION_EXPIRED: 'danger',
 }
+const e2eeAccount = ref<Account | null>(null)
+const e2eeStates = ref<Record<number, string>>({})
 const saving = ref(false)
 const showDialog = ref(false)
 const isEditMode = ref(false)
@@ -348,11 +351,26 @@ function confirmDelete(account: Account) {
             :value="t(`tokens.account.authStates.${data.authState}`)"
             :severity="authStateSeverity[data.authState] ?? 'secondary'"
           />
+          <Tag
+            v-if="data.provider === 'XIAOMI' && e2eeStates[data.id]"
+            :value="t(`tokens.e2ee.states.${e2eeStates[data.id]}`)"
+            :severity="e2eeStates[data.id] === 'READY' ? 'success' : 'info'"
+          />
         </template>
       </Column>
       <Column :header="t('tokens.table.actions')" :style="{ width: '10rem' }">
         <template #body="slotProps">
           <div class="flex gap-2">
+            <Button
+              v-if="slotProps.data.provider === 'XIAOMI'"
+              icon="pi pi-shield"
+              text
+              rounded
+              severity="secondary"
+              :aria-label="t('tokens.e2ee.title')"
+              :title="t('tokens.e2ee.title')"
+              @click="e2eeAccount = slotProps.data"
+            />
             <Button
               icon="pi pi-pencil"
               text
@@ -372,6 +390,29 @@ function confirmDelete(account: Account) {
       </Column>
     </DataTable>
   </SettingSection>
+
+  <Dialog
+    :visible="!!e2eeAccount"
+    modal
+    :header="t('tokens.e2ee.title')"
+    class="w-full sm:w-[480px]"
+    @update:visible="
+      (visible) => {
+        if (!visible) e2eeAccount = null
+      }
+    "
+  >
+    <XiaomiE2eeForm
+      v-if="e2eeAccount"
+      :key="e2eeAccount.id"
+      :account-id="e2eeAccount.id"
+      @updated="
+        (status) => {
+          e2eeStates[status.accountId] = status.state
+        }
+      "
+    />
+  </Dialog>
 
   <!-- 添加/编辑 弹窗 -->
   <Dialog v-model:visible="showDialog" modal :header="dialogHeader" class="w-full sm:w-[480px]">

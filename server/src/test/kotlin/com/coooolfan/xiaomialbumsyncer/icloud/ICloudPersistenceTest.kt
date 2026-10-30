@@ -4,7 +4,7 @@ import com.coooolfan.xiaomialbumsyncer.config.ICloudApiProperties
 import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.service.CloudMediaService
 import com.coooolfan.xiaomialbumsyncer.service.NotifyService
-import com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager
+import com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiTokenManager
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
@@ -35,7 +35,7 @@ class ICloudPersistenceTest {
             }
             val notify = NotifyService(sql)
             val accounts = ICloudAccountService(sql, notify, ICloudApiProperties())
-            val media = CloudMediaService(sql, XiaoMiApi(TokenManager(sql, notify)), ICloudPhotos(accounts))
+            val media = CloudMediaService(sql, XiaoMiApi(XiaomiTokenManager(sql, notify)), ICloudPhotos(accounts))
             val account = sql.saveCommand(ProviderAccount {
                 nickname = "Apple"
                 provider = CloudProvider.ICLOUD

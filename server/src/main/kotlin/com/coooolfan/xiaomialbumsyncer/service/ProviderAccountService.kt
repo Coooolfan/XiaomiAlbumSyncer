@@ -16,7 +16,7 @@ import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiDeviceId
 import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiPassToken
 import com.coooolfan.xiaomialbumsyncer.model.dto.writeXiaomiCredentials
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager
-import com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager
+import com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiTokenManager
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.babyfish.jimmer.sql.kt.ast.expression.eq
 import org.babyfish.jimmer.sql.fetcher.Fetcher
@@ -27,7 +27,7 @@ import org.noear.solon.annotation.Managed
 @Managed
 class ProviderAccountService(
     private val sql: KSqlClient,
-    private val tokenManager: TokenManager,
+    private val tokenManager: XiaomiTokenManager,
     private val icloud: ICloudAccountService,
 ) {
     @Inject

@@ -27,7 +27,7 @@ import javax.net.ssl.SSLSocketFactory
 @Managed
 class MiPushManager(
     private val sql: KSqlClient,
-    private val tokenManager: TokenManager,
+    private val tokenManager: XiaomiTokenManager,
     private val xiaoMiApi: XiaoMiApi,
     private val apiProperties: XiaomiApiProperties,
     private val taskScheduler: TaskScheduler,

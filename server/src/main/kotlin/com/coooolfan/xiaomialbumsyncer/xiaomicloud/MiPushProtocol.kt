@@ -184,7 +184,7 @@ internal object MiPushProtocol {
             append("token=").append(serviceToken).append('&')
             append(ssecurity)
         }
-        return TokenManager.sha1Base64(raw)
+        return XiaomiTokenManager.sha1Base64(raw)
     }
 
     fun encodeCBindPayload(
