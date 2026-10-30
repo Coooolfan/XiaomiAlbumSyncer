@@ -55,7 +55,7 @@ class XiaomiTokenManager(private val sql: KSqlClient, private val notifyService:
     // passToken 失效告警为一次性事件，避免每次定时任务失败都重复推送
     private val passTokenAlerted = ConcurrentHashMap.newKeySet<Long>()
 
-    private data class CachedEntry<T>(
+    internal data class CachedEntry<T>(
         val value: T,
         val lastFreshenTime: Instant,
     )
@@ -262,7 +262,7 @@ class XiaomiTokenManager(private val sql: KSqlClient, private val notifyService:
         val newDeviceId = generateXiaomiDeviceId()
         val existingState = readXiaomiAuthState(account.credentials)
         sql.executeUpdate(ProviderAccount::class) {
-            set(table.credentials, writeXiaomiCredentials(passToken, newDeviceId, existingState))
+            set(table.credentials, writeXiaomiCredentials(passToken, newDeviceId, existingState, account.credentials))
             where(table.id eq account.id)
         }
         log.info("已为存量小米账号 {} 补齐持久化 deviceId", account.id)
@@ -275,7 +275,7 @@ class XiaomiTokenManager(private val sql: KSqlClient, private val notifyService:
         if (readXiaomiAuthState(current.credentials) == state) return
         val deviceId = readXiaomiDeviceId(current.credentials)
         sql.executeUpdate(ProviderAccount::class) {
-            set(table.credentials, writeXiaomiCredentials(passToken, deviceId, state))
+            set(table.credentials, writeXiaomiCredentials(passToken, deviceId, state, current.credentials))
             where(table.id eq accountId)
         }
     }
@@ -285,7 +285,7 @@ class XiaomiTokenManager(private val sql: KSqlClient, private val notifyService:
         if (!passTokenAlerted.add(account.id)) return
         log.error("账号 {}({}) 的 passToken 已失效，请在设置中更新", account.id, account.userId)
         CoroutineScope(Dispatchers.IO).launch {
-            notifyService.sendPassTokenExpired(account)
+            notifyService.sendAccountVerificationRequired(account)
         }
     }
 

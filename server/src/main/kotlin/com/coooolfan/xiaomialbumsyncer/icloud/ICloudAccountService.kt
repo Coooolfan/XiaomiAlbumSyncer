@@ -102,7 +102,7 @@ class ICloudAccountService(
                 persist(account, client, state ?: mapper.readValue<ICloudCredentials>(account.credentials).state)
                 if (state != null && !verifying && alerted.add(accountId)) {
                     try {
-                        notifications.sendPassTokenExpired(account)
+                        notifications.sendAccountVerificationRequired(account)
                     } catch (_: Exception) {
                     }
                 }
@@ -121,6 +121,15 @@ class ICloudAccountService(
         val endpoints = if (base.isEmpty()) ICloudClient.Endpoints.forDomain(credentials.domain)
         else ICloudClient.Endpoints("$base/appleauth/auth", "$base/setup/ws/1", base)
         return ICloudClient(credentials, endpoints)
+    }
+
+    @Synchronized fun delete(accountId: Long) {
+        val client = clients[accountId]
+        fun deleteAccount() {
+            sql.deleteById(ProviderAccount::class, accountId)
+            forget(accountId)
+        }
+        if (client == null) deleteAccount() else synchronized(client) { deleteAccount() }
     }
 
     private fun persist(account: ProviderAccount, client: ICloudClient, state: String) {

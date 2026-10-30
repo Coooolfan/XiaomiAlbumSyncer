@@ -4,15 +4,15 @@ import {
     AssetController,
     AuthController,
     CrontabController,
-    ICloudController,
+    ICloudAccountController,
     McpTokenController,
     OidcController,
     PasskeyController,
     ProviderAccountController,
-    QrLoginController,
-    SystemConfigController,
     TokenController,
-    XiaomiE2eeController
+    SystemConfigController,
+    XiaomiE2eeController,
+    XiaomiQrLoginController
 } from './services/';
 
 export class Api {
@@ -25,7 +25,7 @@ export class Api {
 
     readonly crontabController: CrontabController
 
-    readonly icloudController: ICloudController
+    readonly icloudAccountController: ICloudAccountController
 
     readonly mcpTokenController: McpTokenController
 
@@ -35,27 +35,27 @@ export class Api {
 
     readonly providerAccountController: ProviderAccountController
 
-    readonly qrLoginController: QrLoginController
+    readonly tokenController: TokenController
 
     readonly systemConfigController: SystemConfigController
 
-    readonly tokenController: TokenController
-
     readonly xiaomiE2eeController: XiaomiE2eeController
+
+    readonly xiaomiQrLoginController: XiaomiQrLoginController
 
     constructor(executor: Executor) {
         this.albumsController = new AlbumsController(executor);
         this.assetController = new AssetController(executor);
         this.authController = new AuthController(executor);
         this.crontabController = new CrontabController(executor);
-        this.icloudController = new ICloudController(executor);
+        this.icloudAccountController = new ICloudAccountController(executor);
         this.mcpTokenController = new McpTokenController(executor);
         this.oidcController = new OidcController(executor);
         this.passkeyController = new PasskeyController(executor);
         this.providerAccountController = new ProviderAccountController(executor);
-        this.qrLoginController = new QrLoginController(executor);
-        this.systemConfigController = new SystemConfigController(executor);
         this.tokenController = new TokenController(executor);
+        this.systemConfigController = new SystemConfigController(executor);
         this.xiaomiE2eeController = new XiaomiE2eeController(executor);
+        this.xiaomiQrLoginController = new XiaomiQrLoginController(executor);
     }
 }

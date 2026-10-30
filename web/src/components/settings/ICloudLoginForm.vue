@@ -61,7 +61,7 @@ const submitLabel = computed(() => {
 onMounted(async () => {
   if (!props.accountId) return
   try {
-    const result = await api.icloudController.status({ id: props.accountId })
+    const result = await api.icloudAccountController.status({ id: props.accountId })
     domain.value = result.domain
     originalDomain.value = result.domain
     accountState.value = result.state
@@ -80,8 +80,11 @@ async function submit() {
   try {
     const result =
       view.value === 'mfa' && accountId.value
-        ? await api.icloudController.verify({ id: accountId.value, body: { code: code.value } })
-        : await api.icloudController.login({
+        ? await api.icloudAccountController.verify({
+            id: accountId.value,
+            body: { code: code.value },
+          })
+        : await api.icloudAccountController.login({
             body: {
               appleId: appleId.value,
               password: password.value,
@@ -111,7 +114,7 @@ async function resendCode() {
   error.value = ''
   info.value = ''
   try {
-    const result = await api.icloudController.login({
+    const result = await api.icloudAccountController.login({
       body: {
         appleId: appleId.value,
         password: '',

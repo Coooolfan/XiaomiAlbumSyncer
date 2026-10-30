@@ -29,8 +29,10 @@ internal fun writeXiaomiCredentials(
     passToken: String,
     deviceId: String? = null,
     state: String? = null,
+    previous: String? = null,
 ): String {
-    val payload = linkedMapOf("passToken" to passToken)
+    val payload = linkedMapOf<String, Any>("passToken" to passToken)
+    previous?.let { kotlinObjectMapper.readTree(it).get("xiaomiE2ee") }?.let { payload["xiaomiE2ee"] = it }
     if (!deviceId.isNullOrBlank()) {
         payload["deviceId"] = deviceId
     }

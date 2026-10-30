@@ -81,11 +81,11 @@ class NotifyService(private val sql: KSqlClient) {
         sendRequest(url, renderedBody, notifyConfig.headers, "daily-summary")
     }
 
-    fun sendPassTokenExpired(account: ProviderAccount) {
+    fun sendAccountVerificationRequired(account: ProviderAccount) {
         val (notifyConfig, url) = loadConfiguredNotify() ?: return
         val template = notifyConfig.passTokenExpiredBody?.trim()
         if (template.isNullOrEmpty()) {
-            log.info("PassToken 失效通知未配置，跳过")
+            log.info("账号验证通知未配置，跳过")
             return
         }
 
@@ -97,7 +97,7 @@ class NotifyService(private val sql: KSqlClient) {
             )
         )
 
-        sendRequest(url, renderedBody, notifyConfig.headers, "passToken-expired accountId=${account.id}")
+        sendRequest(url, renderedBody, notifyConfig.headers, "account-verification-required accountId=${account.id}")
     }
 
     private fun loadConfiguredNotify(): Pair<NotifyConfig, String>? {

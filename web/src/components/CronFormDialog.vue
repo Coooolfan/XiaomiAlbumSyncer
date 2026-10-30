@@ -21,6 +21,7 @@ import OptionCard from '@/components/OptionCard.vue'
 import CronHelp from '@/components/CronHelp.vue'
 import CronExpressionBuilder from '@/components/CronExpressionBuilder.vue'
 import { parseCron } from '@/utils/cronBuilder'
+import { cloudProviderRules } from '@/utils/cloudProviders'
 import type { CloudProvider, CrontabSyncMode } from '@/__generated/model/enums'
 import type { LocalCronForm } from '@/utils/crontabForm'
 
@@ -83,6 +84,9 @@ const hasRecordingWithOtherAlbums = computed(
     ),
 )
 
+const sourceRules = computed(() =>
+  selectedAccount.value?.provider ? cloudProviderRules[selectedAccount.value.provider] : undefined,
+)
 const isICloud = computed(() => selectedAccount.value?.provider === 'ICLOUD')
 const canSubscribeCloudEvents = computed(
   () => selectedAccount.value?.provider === 'XIAOMI' && form.value.syncMode === 'CURSOR',
@@ -124,7 +128,7 @@ const syncModeCards = computed(() =>
       ['FULL', 'Full', 'pi-database'],
     ] as const
   )
-    .filter(([value]) => !isICloud.value || value !== 'TIMELINE')
+    .filter(([value]) => sourceRules.value?.syncModes.includes(value))
     .map(([value, key, icon]) => ({
       value,
       icon,

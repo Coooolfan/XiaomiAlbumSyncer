@@ -1059,7 +1059,7 @@
   "queryAllDeclaredMethods":true,
   "queryAllPublicMethods":true,
   "queryAllDeclaredConstructors":true,
-  "methods":[{"name":"<init>","parameterTypes":["com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi","org.babyfish.jimmer.sql.kt.KSqlClient"] }, {"name":"getApi","parameterTypes":[] }, {"name":"getLog","parameterTypes":[] }, {"name":"getSql","parameterTypes":[] }, {"name":"setApi","parameterTypes":["com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi"] }, {"name":"setLog","parameterTypes":["org.slf4j.Logger"] }, {"name":"setSql","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient"] }]
+  "methods":[{"name":"<init>","parameterTypes":["com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiCloudApi","org.babyfish.jimmer.sql.kt.KSqlClient"] }, {"name":"getApi","parameterTypes":[] }, {"name":"getLog","parameterTypes":[] }, {"name":"getSql","parameterTypes":[] }, {"name":"setApi","parameterTypes":["com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiCloudApi"] }, {"name":"setLog","parameterTypes":["org.slf4j.Logger"] }, {"name":"setSql","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient"] }]
 },
 {
   "name":"com.coooolfan.xiaomialbumsyncer.pipeline.stages.ExifProcessingStage",
@@ -1091,7 +1091,7 @@
   "queryAllDeclaredMethods":true,
   "queryAllPublicMethods":true,
   "queryAllDeclaredConstructors":true,
-  "methods":[{"name":"<init>","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient","com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi"] }, {"name":"getApi","parameterTypes":[] }, {"name":"getSql","parameterTypes":[] }, {"name":"setApi","parameterTypes":["com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi"] }, {"name":"setSql","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient"] }]
+  "methods":[{"name":"<init>","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient","com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiCloudApi"] }, {"name":"getApi","parameterTypes":[] }, {"name":"getSql","parameterTypes":[] }, {"name":"setApi","parameterTypes":["com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiCloudApi"] }, {"name":"setSql","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient"] }]
 },
 {
   "name":"com.coooolfan.xiaomialbumsyncer.service.AssetService",
@@ -1099,7 +1099,7 @@
   "queryAllDeclaredMethods":true,
   "queryAllPublicMethods":true,
   "queryAllDeclaredConstructors":true,
-  "methods":[{"name":"<init>","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient","com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi","com.coooolfan.xiaomialbumsyncer.service.CloudMediaService","com.coooolfan.xiaomialbumsyncer.icloud.ICloudPhotos"] }, {"name":"getApi","parameterTypes":[] }, {"name":"getLog","parameterTypes":[] }, {"name":"getSql","parameterTypes":[] }, {"name":"setApi","parameterTypes":["com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi"] }, {"name":"setLog","parameterTypes":["org.slf4j.Logger"] }, {"name":"setSql","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient"] }]
+  "methods":[{"name":"<init>","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient","com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiCloudApi","com.coooolfan.xiaomialbumsyncer.service.CloudMediaService","com.coooolfan.xiaomialbumsyncer.icloud.ICloudPhotos"] }, {"name":"getApi","parameterTypes":[] }, {"name":"getLog","parameterTypes":[] }, {"name":"getSql","parameterTypes":[] }, {"name":"setApi","parameterTypes":["com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiCloudApi"] }, {"name":"setLog","parameterTypes":["org.slf4j.Logger"] }, {"name":"setSql","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient"] }]
 },
 {
   "name":"com.coooolfan.xiaomialbumsyncer.service.AssetService$refreshAssetsByDiffTimeline$4"
@@ -1188,7 +1188,7 @@
   "queryAllDeclaredMethods":true,
   "queryAllPublicMethods":true,
   "queryAllDeclaredConstructors":true,
-  "methods":[{"name":"<init>","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient","com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi"] }, {"name":"getApi","parameterTypes":[] }, {"name":"getLog","parameterTypes":[] }, {"name":"getSql","parameterTypes":[] }, {"name":"setApi","parameterTypes":["com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi"] }, {"name":"setLog","parameterTypes":["org.slf4j.Logger"] }, {"name":"setSql","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient"] }]
+  "methods":[{"name":"<init>","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient","com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiCloudApi"] }, {"name":"getApi","parameterTypes":[] }, {"name":"getLog","parameterTypes":[] }, {"name":"getSql","parameterTypes":[] }, {"name":"setApi","parameterTypes":["com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiCloudApi"] }, {"name":"setLog","parameterTypes":["org.slf4j.Logger"] }, {"name":"setSql","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient"] }]
 },
 {
   "name":"com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiTokenManager",
@@ -1199,7 +1199,7 @@
   "methods":[{"name":"<init>","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient"] }, {"name":"getLastFreshenTime","parameterTypes":[] }, {"name":"getLog","parameterTypes":[] }, {"name":"getServiceToken","parameterTypes":[] }, {"name":"getSql","parameterTypes":[] }, {"name":"getUserId","parameterTypes":[] }, {"name":"setLastFreshenTime","parameterTypes":["java.time.Instant"] }, {"name":"setLog","parameterTypes":["org.slf4j.Logger"] }, {"name":"setServiceToken","parameterTypes":["java.lang.String"] }, {"name":"setSql","parameterTypes":["org.babyfish.jimmer.sql.kt.KSqlClient"] }, {"name":"setUserId","parameterTypes":["java.lang.Long"] }]
 },
 {
-  "name":"com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi",
+  "name":"com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiCloudApi",
   "allDeclaredFields":true,
   "queryAllDeclaredMethods":true,
   "queryAllPublicMethods":true,

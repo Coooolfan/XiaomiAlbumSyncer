@@ -4,7 +4,7 @@ import com.coooolfan.xiaomialbumsyncer.config.TaskScheduler
 import com.coooolfan.xiaomialbumsyncer.config.XiaomiApiProperties
 import com.coooolfan.xiaomialbumsyncer.controller.CrontabController.Companion.CRONTAB_WITH_ALBUMS_FETCHER
 import com.coooolfan.xiaomialbumsyncer.model.*
-import com.coooolfan.xiaomialbumsyncer.utils.isAudioAlbum
+import com.coooolfan.xiaomialbumsyncer.xiaomicloud.isXiaomiRecordingAlbum
 import org.babyfish.jimmer.sql.kt.KSqlClient
 import org.babyfish.jimmer.sql.kt.ast.expression.desc
 import org.babyfish.jimmer.sql.kt.ast.expression.eq
@@ -28,7 +28,7 @@ import javax.net.ssl.SSLSocketFactory
 class MiPushManager(
     private val sql: KSqlClient,
     private val tokenManager: XiaomiTokenManager,
-    private val xiaoMiApi: XiaoMiApi,
+    private val xiaoMiApi: XiaomiCloudApi,
     private val apiProperties: XiaomiApiProperties,
     private val taskScheduler: TaskScheduler,
 ) {
@@ -222,7 +222,7 @@ class MiPushManager(
         val pendingChecks = mutableListOf<PendingPrecheck>()
 
         for (crontab in crontabs) {
-            val galleryAlbums = crontab.albums.filterNot { it.isAudioAlbum() }
+            val galleryAlbums = crontab.albums.filterNot { it.isXiaomiRecordingAlbum() }
             if (galleryAlbums.isEmpty()) {
                 log.debug("任务[{}:{}]未选择相册资产（仅录音或空列表），跳过云端事件触发", crontab.id, crontab.name)
                 continue

@@ -1,10 +1,13 @@
 package com.coooolfan.xiaomialbumsyncer.xiaomicloud.e2ee
 
 import com.coooolfan.xiaomialbumsyncer.icloud.ICloudAccountService
+import com.coooolfan.xiaomialbumsyncer.icloud.ICloudPhotos
+import com.coooolfan.xiaomialbumsyncer.service.ProviderAccountService
+import com.coooolfan.xiaomialbumsyncer.service.CloudMediaService
+import com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiCloudApi
 import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.model.dto.XiaomiAccountInput
-import com.coooolfan.xiaomialbumsyncer.model.dto.xiaomiCredentialsMapper
-import com.coooolfan.xiaomialbumsyncer.service.ProviderAccountService
+import com.coooolfan.xiaomialbumsyncer.utils.kotlinObjectMapper
 import com.coooolfan.xiaomialbumsyncer.controller.ProviderAccountController.Companion.DEFAULT_PROVIDER_ACCOUNT
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.junit.jupiter.api.Assertions.*
@@ -17,21 +20,46 @@ class XiaomiE2eePersistenceTest {
         E2eeTestDatabase(directory.resolve("persistence.db")).use { db ->
             val account = db.sql.saveCommand(XiaomiAccountInput("test", "pass", "123456").toEntity(), SaveMode.INSERT_ONLY).execute().modifiedEntity
             val key = ByteArray(32) { it.toByte() }
-            val credentials = xiaomiCredentialsMapper.writeValueAsString(mapOf("passToken" to "pass", "xiaomiE2ee" to mapOf("keys" to mapOf("10" to E2eeCrypto.encode(key)), "state" to "READY")))
+            val credentials = kotlinObjectMapper.writeValueAsString(mapOf("passToken" to "pass", "xiaomiE2ee" to mapOf("keys" to mapOf("10" to E2eeCrypto.encode(key)), "state" to "READY")))
             db.sql.saveCommand(ProviderAccount { id = account.id; this.credentials = credentials }, SaveMode.UPDATE_ONLY).execute()
             assertArrayEquals(key, db.service().appKey(account.id, 10))
-            val accounts = ProviderAccountService(db.sql, db.tokens, db.service(), ICloudAccountService(db.sql, db.notifications))
+            val accounts = db.accounts
             accounts.update(XiaomiAccountInput("renamed", "new-pass", "123456").toEntity(account.id), DEFAULT_PROVIDER_ACCOUNT)
-            val stored = xiaomiCredentialsMapper.readTree(db.sql.findById(ProviderAccount::class, account.id)!!.credentials)
+            val stored = kotlinObjectMapper.readTree(db.sql.findById(ProviderAccount::class, account.id)!!.credentials)
             assertEquals("new-pass", stored.path("passToken").asText())
             assertEquals(E2eeCrypto.encode(key), stored.at("/xiaomiE2ee/keys/10").asText())
             assertArrayEquals(key, db.service().appKey(account.id, 10))
             assertThrows(IllegalStateException::class.java) { db.service().appKey(account.id, 11) }
-            assertEquals("VERIFICATION_REQUIRED", xiaomiCredentialsMapper.readTree(db.sql.findById(ProviderAccount::class, account.id)!!.credentials).at("/xiaomiE2ee/state").asText())
+            assertEquals("VERIFICATION_REQUIRED", kotlinObjectMapper.readTree(db.sql.findById(ProviderAccount::class, account.id)!!.credentials).at("/xiaomiE2ee/state").asText())
             assertArrayEquals(key, db.service().appKey(account.id, 10))
             accounts.update(XiaomiAccountInput("other", "other-pass", "999").toEntity(account.id), DEFAULT_PROVIDER_ACCOUNT)
-            assertFalse(xiaomiCredentialsMapper.readTree(db.sql.findById(ProviderAccount::class, account.id)!!.credentials).has("xiaomiE2ee"))
+            assertFalse(kotlinObjectMapper.readTree(db.sql.findById(ProviderAccount::class, account.id)!!.credentials).has("xiaomiE2ee"))
             assertThrows(IllegalStateException::class.java) { db.service().appKey(account.id, 10) }
+        }
+    }
+
+    @Test fun accountDeletionDispatchesBySourceAndRejectsMissingAccounts(@TempDir directory: Path) {
+        E2eeTestDatabase(directory.resolve("account-sources.db")).use { db ->
+            val xiaomi = db.accounts.create(XiaomiAccountInput("Xiaomi", "pass", "123456"), DEFAULT_PROVIDER_ACCOUNT)
+            val apple = db.sql.saveCommand(ProviderAccount {
+                provider = CloudProvider.ICLOUD
+                nickname = "Apple"
+                userId = "apple@example.com"
+                credentials = "{}"
+            }, SaveMode.INSERT_ONLY).execute().modifiedEntity
+            val icloud = ICloudAccountService(db.sql, db.notifications, com.coooolfan.xiaomialbumsyncer.config.ICloudApiProperties())
+            val accounts = ProviderAccountService(db.sql, db.accounts, icloud)
+            val media = CloudMediaService(db.sql,
+                XiaomiCloudApi(db.tokens),
+                ICloudPhotos(icloud))
+            assertEquals(CloudProvider.XIAOMI, media.provider(xiaomi.id))
+            assertEquals(CloudProvider.ICLOUD, media.provider(apple.id))
+            accounts.delete(apple.id)
+            assertNull(db.sql.findById(ProviderAccount::class, apple.id))
+            assertNotNull(db.sql.findById(ProviderAccount::class, xiaomi.id))
+            assertThrows(IllegalArgumentException::class.java) { media.provider(apple.id) }
+            accounts.delete(xiaomi.id)
+            assertNull(db.sql.findById(ProviderAccount::class, xiaomi.id))
         }
     }
 
@@ -69,15 +97,15 @@ class XiaomiE2eePersistenceTest {
                     assertThrows(IllegalStateException::class.java) { service.appKey(account.id, 10) }
                 }
                 assertEquals(1, bodies.size)
-                val sent = xiaomiCredentialsMapper.readTree(bodies.single())
+                val sent = kotlinObjectMapper.readTree(bodies.single())
                 assertEquals("Protected account", sent.path("account").asText())
                 assertEquals("123456", sent.path("userId").asText())
                 assertEquals(account.id.toString(), sent.path("id").asText())
-                val legacy = xiaomiCredentialsMapper.valueToTree<com.fasterxml.jackson.databind.node.ObjectNode>(config)
+                val legacy = kotlinObjectMapper.valueToTree<com.fasterxml.jackson.databind.node.ObjectNode>(config)
                     .put("xiaomiE2eeRequiredBody", "unused legacy template")
-                val restored = xiaomiCredentialsMapper.treeToValue(legacy, NotifyConfig::class.java)
+                val restored = kotlinObjectMapper.treeToValue(legacy, NotifyConfig::class.java)
                 assertEquals(config.passTokenExpiredBody, restored.passTokenExpiredBody)
-                assertFalse(xiaomiCredentialsMapper.valueToTree<com.fasterxml.jackson.databind.JsonNode>(restored).has("xiaomiE2eeRequiredBody"))
+                assertFalse(kotlinObjectMapper.valueToTree<com.fasterxml.jackson.databind.JsonNode>(restored).has("xiaomiE2eeRequiredBody"))
             }
         } finally { server.stop(0) }
     }

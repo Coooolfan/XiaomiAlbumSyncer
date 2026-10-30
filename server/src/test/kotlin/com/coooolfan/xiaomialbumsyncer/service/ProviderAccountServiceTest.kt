@@ -2,6 +2,7 @@ package com.coooolfan.xiaomialbumsyncer.service
 
 import com.coooolfan.xiaomialbumsyncer.config.ICloudApiProperties
 import com.coooolfan.xiaomialbumsyncer.controller.ProviderAccountController
+import com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaomiAccountService
 import com.coooolfan.xiaomialbumsyncer.controller.ProviderAccountController.Companion.DEFAULT_PROVIDER_ACCOUNT
 import com.coooolfan.xiaomialbumsyncer.exception.BadRequestException
 import com.coooolfan.xiaomialbumsyncer.icloud.ICloudAccountService
@@ -55,9 +56,9 @@ class ProviderAccountServiceTest {
     @Test
     fun controllerUpdateAndUpsertPassLoadedCredentialsAndPreserveDeviceId(@TempDir directory: Path) {
         withTestService(directory) { sql, service, reconciled ->
-            val controller = ProviderAccountController(service)
+            val controller = ProviderAccountController(ProviderAccountService(sql, service, ICloudAccountService(sql, NotifyService(sql), ICloudApiProperties())), service)
 
-            val created = controller.create(
+            val created = controller.createXiaomi(
                 XiaomiAccountInput(nickname = "initial", passToken = "pass-1", userId = "10001")
             )
             assertEquals(XIAOMI_STATE_UNVERIFIED, created.authState)
@@ -66,7 +67,7 @@ class ProviderAccountServiceTest {
             assertTrue(originalDeviceId!!.startsWith("wb_"))
 
             // 仅修改昵称时 passToken 留空，保留原有凭据和认证状态，也不重连 MiPush
-            val renamedOnly = controller.update(
+            val renamedOnly = controller.updateXiaomi(
                 created.id,
                 XiaomiAccountInput(nickname = "nickname-only", passToken = "", userId = "10001")
             )
@@ -77,7 +78,7 @@ class ProviderAccountServiceTest {
             assertEquals(originalDeviceId, readXiaomiDeviceId(afterRenameOnly.credentials))
             assertTrue(reconciled.isEmpty())
 
-            controller.update(
+            controller.updateXiaomi(
                 created.id,
                 XiaomiAccountInput(nickname = "renamed", passToken = "pass-2", userId = "10001")
             )
@@ -93,7 +94,7 @@ class ProviderAccountServiceTest {
                 userId = "10002"
                 credentials = """{"passToken":"legacy-pass"}"""
             }, SaveMode.INSERT_ONLY).execute().modifiedEntity
-            controller.update(
+            controller.updateXiaomi(
                 legacyAccount.id,
                 XiaomiAccountInput(nickname = "legacy-updated", passToken = "legacy-pass-2", userId = "10002")
             )
@@ -107,7 +108,7 @@ class ProviderAccountServiceTest {
             assertNotNull(generatedDeviceId)
 
             // 扫码已认证后仅改昵称，保持 READY 状态
-            val renamedReady = controller.update(
+            val renamedReady = controller.updateXiaomi(
                 upserted.id,
                 XiaomiAccountInput(nickname = "my-xiaomi", passToken = null, userId = "10003")
             )
@@ -116,7 +117,7 @@ class ProviderAccountServiceTest {
             assertEquals(XIAOMI_STATE_READY, readXiaomiAuthState(sql.findById(ProviderAccount::class, upserted.id)!!.credentials))
 
             assertThrows(BadRequestException::class.java) {
-                controller.create(XiaomiAccountInput(nickname = "no-token", passToken = "", userId = "10004"))
+                controller.createXiaomi(XiaomiAccountInput(nickname = "no-token", passToken = "", userId = "10004"))
             }
 
             service.upsertCredentials(userId = "10003", passToken = "qr-pass-2")
@@ -156,7 +157,7 @@ class ProviderAccountServiceTest {
 
     private fun withTestService(
         directory: Path,
-        block: (sql: KSqlClient, service: ProviderAccountService, reconciled: MutableList<Long?>) -> Unit,
+        block: (sql: KSqlClient, service: XiaomiAccountService, reconciled: MutableList<Long?>) -> Unit,
     ) {
         HikariDataSource(HikariConfig().apply {
             jdbcUrl = "jdbc:sqlite:${directory.resolve("accounts.db")}"
@@ -171,10 +172,9 @@ class ProviderAccountServiceTest {
             }
             val notify = NotifyService(sql)
             val reconciled = mutableListOf<Long?>()
-            val service = ProviderAccountService(
+            val service = XiaomiAccountService(
                 sql = sql,
-                tokenManager = XiaomiTokenManager(sql, notify),
-                icloud = ICloudAccountService(sql, notify, ICloudApiProperties()),
+                tokens = XiaomiTokenManager(sql, notify),
             ).apply {
                 reconcilePush = { accountId -> reconciled += accountId }
             }

@@ -1,7 +1,7 @@
 package com.coooolfan.xiaomialbumsyncer.xiaomicloud.e2ee
 
 import com.coooolfan.xiaomialbumsyncer.config.XiaomiApiProperties
-import com.coooolfan.xiaomialbumsyncer.model.dto.xiaomiCredentialsMapper
+import com.coooolfan.xiaomialbumsyncer.utils.kotlinObjectMapper
 import com.coooolfan.xiaomialbumsyncer.utils.client
 import com.coooolfan.xiaomialbumsyncer.utils.executeWithRetry
 import com.coooolfan.xiaomialbumsyncer.utils.ua
@@ -83,14 +83,14 @@ internal class XiaomiKeybagClient(
         if (code != null) data["captchaCode"] = code else data["encryptToken"] = requireNotNull(token)
         data["clientSignField"] = fields
         data["clientSign"] = E2eeCrypto.sha256(fields.joinToString("~") { data[it].toString() })
-        val ticket = E2eeCrypto.ticket(zone, hsm, xiaomiCredentialsMapper.writeValueAsBytes(data))
+        val ticket = E2eeCrypto.ticket(zone, hsm, kotlinObjectMapper.writeValueAsBytes(data))
         val params = linkedMapOf<String, Any>("hsid" to 2, "shaType" to "SHA1", "nameSpace" to "gallery",
             "appId" to "micloud", "nonce" to nonce, "tpubString" to pem, "clientSecureLevel" to 900000)
         params[if (code != null) "clientTicket" else "clientTokenTicket"] = ticket
         if (code == null) params["lastAppKeyVersion"] = lastVersion
         val response = request(if (code != null) "getAppkeyTokenByCaptcha" else "getAppkeyByToken", params)
         val plain = E2eeCrypto.unwrapResponse(response, if (code != null) "tokenAppkeyTicket" else "appkeyTicket", pair.private)
-        return try { xiaomiCredentialsMapper.readTree(plain) to response } finally { plain.fill(0) }
+        return try { kotlinObjectMapper.readTree(plain) to response } finally { plain.fill(0) }
     }
 
     private fun request(path: String, data: Map<String, Any>? = null): JsonNode {
@@ -108,7 +108,7 @@ internal class XiaomiKeybagClient(
             .joinToString("; ") { "${it.name}=${it.value}" }
         val request = Request.Builder().url(url).ua().header("Cookie", "$baseCookie $extraCookie").apply {
             if (data == null) get() else post(FormBody.Builder()
-                .add("data", xiaomiCredentialsMapper.writeValueAsString(data))
+                .add("data", kotlinObjectMapper.writeValueAsString(data))
                 .add("serviceToken", tokens.getAuthPair(accountId).second).build())
         }.build()
         val call = if (data == null) client().executeWithRetry(request) else client().newCall(request).execute()
@@ -119,7 +119,7 @@ internal class XiaomiKeybagClient(
             }
             if (response.code == 429) throw XiaomiKeybagException("小米密钥服务请求过于频繁，请稍后再试", XiaomiE2eeState.RATE_LIMITED)
             if (!response.isSuccessful) throw XiaomiKeybagException("小米密钥服务请求失败（HTTP ${response.code}）")
-            val body = xiaomiCredentialsMapper.readTree(response.body.byteStream())
+            val body = kotlinObjectMapper.readTree(response.body.byteStream())
             val code = body.path("code")
             check(code.isIntegralNumber) { "keybag 响应缺少业务状态码" }
             if (code.asInt() != 0) throw when (code.asInt()) {
