@@ -5,11 +5,12 @@ import com.coooolfan.xiaomialbumsyncer.exception.BadRequestException
 import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.utils.kotlinObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
+import java.util.concurrent.ConcurrentHashMap
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.babyfish.jimmer.sql.kt.KSqlClient
 import org.babyfish.jimmer.sql.kt.ast.expression.eq
 import org.noear.solon.annotation.Managed
-import java.util.concurrent.ConcurrentHashMap
+import org.slf4j.LoggerFactory
 
 @Managed
 class ICloudAccountService(
@@ -18,6 +19,7 @@ class ICloudAccountService(
     private val icloudApi: ICloudApiProperties,
 ) {
     private val mapper = kotlinObjectMapper
+    private val log = LoggerFactory.getLogger(javaClass)
     private val alerted = ConcurrentHashMap.newKeySet<Long>()
     private val clients = ConcurrentHashMap<Long, ICloudClient>()
 
@@ -51,6 +53,7 @@ class ICloudAccountService(
         val credentials = if (previous?.domain == input.domain) previous.copy(password = resolvedPassword)
             else ICloudCredentials(appleId, resolvedPassword, input.domain)
         val client = open(credentials)
+        log.info("iCloud 登录开始 accountId={} domain={} clientId={}", existing?.id, input.domain, credentials.clientId)
         val ready = try { client.login() } catch (e: ICloudApiException) { throw BadRequestException(e.message.orEmpty()) }
         val nextState = if (ready) "READY" else "MFA_REQUIRED"
         val account = sql.saveCommand(ProviderAccount {
@@ -61,6 +64,7 @@ class ICloudAccountService(
             this.credentials = mapper.writeValueAsString(client.credentials.copy(state = nextState))
         }, if (existing == null) SaveMode.INSERT_ONLY else SaveMode.UPDATE_ONLY).execute().modifiedEntity
         clients[account.id] = client
+        log.info("iCloud 登录完成 accountId={} clientId={} state={}", account.id, credentials.clientId, if (ready) "READY" else "MFA_REQUIRED")
         if (ready) alerted.remove(account.id)
         return ICloudAccountStatus(account.id, nextState, credentials.domain)
     }
@@ -73,7 +77,9 @@ class ICloudAccountService(
     }
 
     fun verify(accountId: Long, code: String): ICloudAccountStatus = withClient(accountId, verifying = true) { client ->
+        log.info("iCloud 验证开始 accountId={}", accountId)
         client.verify(code)
+        log.info("iCloud 验证完成 accountId={}", accountId)
         ICloudAccountStatus(accountId, "READY", client.credentials.domain)
     }
 
@@ -88,12 +94,15 @@ class ICloudAccountService(
         }
         val client = clients.computeIfAbsent(accountId) { open(persisted) }
         synchronized(client) {
+            log.debug("iCloud 账号操作 accountId={} clientId={} verifying={}", accountId, client.credentials.clientId, verifying)
             try {
                 val result = action(client)
                 if (!client.mfaRequired) alerted.remove(accountId)
                 persist(account, client, if (client.mfaRequired) "MFA_REQUIRED" else "READY")
                 return result
             } catch (e: ICloudApiException) {
+                log.warn("iCloud 账号操作失败 accountId={} clientId={} verifying={} status={} serverCode={}",
+                    accountId, client.credentials.clientId, verifying, e.status, e.serverCode)
                 val state = when {
                     verifying || e.status == 409 -> "MFA_REQUIRED"
                     e.status == 401 -> "SESSION_EXPIRED"
@@ -133,6 +142,8 @@ class ICloudAccountService(
     }
 
     private fun persist(account: ProviderAccount, client: ICloudClient, state: String) {
+        val previousState = mapper.readValue<ICloudCredentials>(account.credentials).state
+        if (previousState != state) log.info("iCloud 状态变更 accountId={} from={} to={}", account.id, previousState, state)
         val credentials = mapper.writeValueAsString(client.credentials.copy(state = state))
         if (mapper.readTree(account.credentials) == mapper.readTree(credentials)) return
         sql.saveCommand(ProviderAccount {
