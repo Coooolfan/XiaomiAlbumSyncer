@@ -173,7 +173,7 @@ jobs:
       - name: 设置 GraalVM 环境
         uses: graalvm/setup-graalvm@v1
         with:
-          java-version: '25'
+          version: '25i-latest'
           distribution: 'graalvm'
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
