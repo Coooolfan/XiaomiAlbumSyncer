@@ -50,7 +50,7 @@
 1.  **下载**: 前往 [Releases](https://github.com/Coooolfan/XiaomiAlbumSyncer/releases) 页面下载对应系统的二进制文件压缩包（Linux/macOS/Windows）。
     *   **Linux x64**: `xiaomi-album-syncer-linux-x64-vX.X.X.zip`
     *   **Linux arm64**: `xiaomi-album-syncer-linux-arm64-vX.X.X.zip`
-    *   **macOS x64**: `xiaomi-album-syncer-macos-x64-vX.X.X.zip`
+    *   **macOS x64**: GraalVM 不再支持 macOS x64（Intel Mac 请使用 JVM 部署）
     *   **macOS arm64**: `xiaomi-album-syncer-macos-arm64-vX.X.X.zip`
     *   **Windows x64**: `xiaomi-album-syncer-windows-x64-vX.X.X.exe.zip`
     *   **Windows arm64**: GraalVM 尚不支持 windows on arm

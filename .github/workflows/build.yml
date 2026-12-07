@@ -147,9 +147,7 @@ jobs:
           - os: ubuntu-24.04-arm
             arch: arm64
             os_name: linux
-          - os: macos-15-intel
-            arch: x64
-            os_name: macos
+          # GraalVM 不支持 macOS x64
           - os: macos-15
             arch: arm64
             os_name: macos

@@ -131,7 +131,6 @@ jobs:
 
           # macOS
           zip "xiaomi-album-syncer-macos-arm64-v${TAG}.zip" "xiaomi-album-syncer-macos-arm64-v${TAG}"
-          zip "xiaomi-album-syncer-macos-x64-v${TAG}.zip"   "xiaomi-album-syncer-macos-x64-v${TAG}"
 
           # Windows
           zip "xiaomi-album-syncer-windows-x64-v${TAG}.exe.zip" "xiaomi-album-syncer-windows-x64-v${TAG}.exe"
@@ -146,7 +145,6 @@ jobs:
             dist/xiaomi-album-syncer-v${{ needs.prepare-release.outputs.version }}.jar.zip
             dist/xiaomi-album-syncer-linux-x64-v${{ needs.prepare-release.outputs.version }}.zip
             dist/xiaomi-album-syncer-linux-arm64-v${{ needs.prepare-release.outputs.version }}.zip
-            dist/xiaomi-album-syncer-macos-x64-v${{ needs.prepare-release.outputs.version }}.zip
             dist/xiaomi-album-syncer-macos-arm64-v${{ needs.prepare-release.outputs.version }}.zip
             dist/xiaomi-album-syncer-windows-x64-v${{ needs.prepare-release.outputs.version }}.exe.zip
 
@@ -160,7 +158,6 @@ jobs:
           gh release upload "$VERSION" \
             "dist/xiaomi-album-syncer-linux-x64-v${VERSION}.zip" \
             "dist/xiaomi-album-syncer-linux-arm64-v${VERSION}.zip" \
-            "dist/xiaomi-album-syncer-macos-x64-v${VERSION}.zip" \
             "dist/xiaomi-album-syncer-macos-arm64-v${VERSION}.zip" \
             "dist/xiaomi-album-syncer-windows-x64-v${VERSION}.exe.zip" \
             "dist/xiaomi-album-syncer-v${VERSION}.jar.zip" \
