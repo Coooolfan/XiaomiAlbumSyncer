@@ -1409,6 +1409,21 @@
       "fields": [
         {
           "name": "configuredBaseUrl"
+        },
+        {
+          "name": "configuredPassportBaseUrl"
+        },
+        {
+          "name": "pushDebounceMs"
+        },
+        {
+          "name": "pushHost"
+        },
+        {
+          "name": "pushPort"
+        },
+        {
+          "name": "pushTls"
         }
       ],
       "methods": [
@@ -1839,6 +1854,14 @@
           ]
         },
         {
+          "name": "listCrontabHistoryGroups",
+          "parameterTypes": [
+            "long",
+            "java.lang.Integer",
+            "java.lang.Integer"
+          ]
+        },
+        {
           "name": "listCrontabs",
           "parameterTypes": []
         },
@@ -1890,7 +1913,33 @@
       ]
     },
     {
-      "type": "com.coooolfan.xiaomialbumsyncer.controller.CrontabHistoryGroup"
+      "type": "com.coooolfan.xiaomialbumsyncer.controller.CrontabHistoryGroup",
+      "methods": [
+        {
+          "name": "getDetailsCount",
+          "parameterTypes": []
+        },
+        {
+          "name": "getEndTime",
+          "parameterTypes": []
+        },
+        {
+          "name": "getFailedDetailsCount",
+          "parameterTypes": []
+        },
+        {
+          "name": "getHistoryId",
+          "parameterTypes": []
+        },
+        {
+          "name": "getRunCount",
+          "parameterTypes": []
+        },
+        {
+          "name": "getStartTime",
+          "parameterTypes": []
+        }
+      ]
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.controller.ICloudController",
@@ -4843,6 +4892,10 @@
           "parameterTypes": []
         },
         {
+          "name": "getFailedDetailsCount",
+          "parameterTypes": []
+        },
+        {
           "name": "getFetchedAllAssets",
           "parameterTypes": []
         },
@@ -7470,6 +7523,11 @@
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.service.ProviderAccountService",
+      "fields": [
+        {
+          "name": "miPushManager"
+        }
+      ],
       "methods": [
         {
           "name": "<init>",
@@ -7660,6 +7718,17 @@
       ]
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.utils.CrontabHistoryFailedDetailsCountResolver",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "org.babyfish.jimmer.sql.kt.KSqlClient"
+          ]
+        }
+      ]
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.utils.CrontabRunningResolver",
       "allDeclaredFields": true,
       "methods": [
@@ -7843,6 +7912,29 @@
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.AllItemsPage"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "org.babyfish.jimmer.sql.kt.KSqlClient",
+            "com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager",
+            "com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi",
+            "com.coooolfan.xiaomialbumsyncer.config.XiaomiApiProperties",
+            "com.coooolfan.xiaomialbumsyncer.config.TaskScheduler"
+          ]
+        },
+        {
+          "name": "init",
+          "parameterTypes": []
+        },
+        {
+          "name": "shutdown",
+          "parameterTypes": []
+        }
+      ]
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.QrLoginManager",
