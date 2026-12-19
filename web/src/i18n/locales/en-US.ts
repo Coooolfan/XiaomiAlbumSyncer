@@ -152,6 +152,8 @@ const messages: typeof zh = {
     },
     status: {
       completed: 'Completed',
+      partial: 'Partial',
+      failed: 'Failed',
       running: 'Running',
       terminated: 'Terminated',
       unknown: 'Unknown',
@@ -195,6 +197,7 @@ const messages: typeof zh = {
       noHistory: 'No history',
       checks: '1 check | {n} checks',
       assets: '1 asset | {n} assets',
+      assetsProgress: '{success}/{total} succeeded',
       justNow: 'just now',
       minutesAgo: '1 minute ago | {n} minutes ago',
       hoursAgo: '1 hour ago | {n} hours ago',

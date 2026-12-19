@@ -7,6 +7,7 @@ import com.coooolfan.xiaomialbumsyncer.controller.CrontabHistoryGroup
 import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabCreateInput
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabUpdateInput
+import com.coooolfan.xiaomialbumsyncer.utils.queryFailedDetailsCountByHistoryIds
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager
 import org.babyfish.jimmer.Page
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
@@ -401,17 +402,23 @@ class CrontabService(private val sql: KSqlClient) {
                 min(table._2),
                 max(table._3),
                 count(table._1),
-                sum(table._4)
+                sum(table._4),
             )
         }.fetchPage(pageIndex, pageSize)
+        val nonEmptyHistoryIds = page.rows
+            .filter { it._4 == 1L && (it._5 ?: 0L) > 0L }
+            .mapNotNull { it._1 }
+        val failedCounts = queryFailedDetailsCountByHistoryIds(sql, nonEmptyHistoryIds)
         return Page(
             page.rows.map {
+                val historyId = it._1 ?: 0
                 CrontabHistoryGroup(
-                    historyId = it._1 ?: 0,
+                    historyId = historyId,
                     startTime = it._2 ?: Instant.EPOCH,
                     endTime = it._3,
                     runCount = it._4,
-                    detailsCount = it._5 ?: 0
+                    detailsCount = it._5 ?: 0,
+                    failedDetailsCount = failedCounts[historyId] ?: 0L,
                 )
             },
             page.totalRowCount,

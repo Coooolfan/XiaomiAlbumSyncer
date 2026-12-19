@@ -23,4 +23,8 @@ export interface CrontabHistoryGroup {
      * 组内资产明细总数
      */
     readonly detailsCount: number;
+    /**
+     * 组内未完全处理成功的资产明细数
+     */
+    readonly failedDetailsCount: number;
 }

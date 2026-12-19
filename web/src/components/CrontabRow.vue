@@ -10,6 +10,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/ApiInstance'
 import { displayTargetPath } from '@/utils/crontabForm'
+import { resolveHistoryRunStatus } from '@/utils/historyStatus'
 
 const { t, locale } = useI18n()
 
@@ -200,6 +201,26 @@ function isGroupRunning(g: CrontabHistoryGroup, index: number) {
   return !g.endTime && props.crontab.running && historyPageIndex.value === 0 && index === 0
 }
 
+function getGroupStatus(g: CrontabHistoryGroup, index: number) {
+  return resolveHistoryRunStatus({
+    endTime: g.endTime,
+    running: isGroupRunning(g, index),
+    detailsCount: g.detailsCount,
+    failedDetailsCount: g.failedDetailsCount,
+  })
+}
+
+function formatGroupCount(g: CrontabHistoryGroup) {
+  if (g.runCount > 1) return t('schedule.row.checks', { n: g.runCount }, g.runCount)
+  if (g.failedDetailsCount > 0 && g.detailsCount > 0) {
+    return t('schedule.row.assetsProgress', {
+      success: Math.max(0, g.detailsCount - g.failedDetailsCount),
+      total: g.detailsCount,
+    })
+  }
+  return t('schedule.row.assets', { n: g.detailsCount }, g.detailsCount)
+}
+
 function openHistoryGroup(g: CrontabHistoryGroup, index: number) {
   if (g.runCount !== 1) return
   emit(
@@ -211,6 +232,7 @@ function openHistoryGroup(g: CrontabHistoryGroup, index: number) {
       fetchedAllAssets: true,
       isCompleted: g.endTime != null,
       detailsCount: g.detailsCount,
+      failedDetailsCount: g.failedDetailsCount,
     },
     isGroupRunning(g, index),
   )
@@ -219,22 +241,16 @@ function openHistoryGroup(g: CrontabHistoryGroup, index: number) {
 const lastRunStatus = computed(() => {
   const h = lastHistory.value
   if (!h) return null
-  if (h.isCompleted)
-    return {
-      label: t('schedule.status.completed'),
-      class: 'text-emerald-700 dark:text-emerald-400',
-      dot: 'bg-emerald-500',
-    }
-  if (!h.endTime && props.crontab.running)
-    return {
-      label: t('schedule.status.running'),
-      class: 'text-blue-700 dark:text-blue-400',
-      dot: 'bg-blue-500',
-    }
+  const status = resolveHistoryRunStatus({
+    endTime: h.endTime,
+    running: props.crontab.running,
+    detailsCount: h.detailsCount,
+    failedDetailsCount: h.failedDetailsCount,
+  })
   return {
-    label: t('schedule.status.terminated'),
-    class: 'text-amber-700 dark:text-amber-400',
-    dot: 'bg-amber-500',
+    label: t(status.labelKey),
+    class: status.textClass,
+    dot: status.dotClass,
   }
 })
 
@@ -798,13 +814,7 @@ onUnmounted(() => {
                 <div class="flex min-w-0 items-center gap-2">
                   <span
                     class="h-1.5 w-1.5 shrink-0 rounded-full"
-                    :class="
-                      g.endTime
-                        ? 'bg-emerald-500'
-                        : isGroupRunning(g, idx)
-                          ? 'bg-blue-500'
-                          : 'bg-amber-500'
-                    "
+                    :class="getGroupStatus(g, idx).dotClass"
                   />
                   <span class="truncate text-[13px] text-slate-700 dark:text-slate-200">
                     {{ formatTime(g.startTime) }} → {{ formatTime(g.endTime) }}
@@ -812,29 +822,11 @@ onUnmounted(() => {
                 </div>
                 <div class="flex shrink-0 items-center gap-2">
                   <span class="text-[13px] text-slate-500 dark:text-slate-400">
-                    {{
-                      g.runCount > 1
-                        ? t('schedule.row.checks', { n: g.runCount }, g.runCount)
-                        : t('schedule.row.assets', { n: g.detailsCount }, g.detailsCount)
-                    }}
+                    {{ formatGroupCount(g) }}
                   </span>
                   <Tag
-                    :severity="
-                      g.runCount > 1
-                        ? 'secondary'
-                        : g.endTime
-                          ? 'success'
-                          : isGroupRunning(g, idx)
-                            ? 'info'
-                            : 'warn'
-                    "
-                    :value="
-                      g.endTime
-                        ? t('schedule.status.completed')
-                        : isGroupRunning(g, idx)
-                          ? t('schedule.status.running')
-                          : t('schedule.status.terminated')
-                    "
+                    :severity="g.runCount > 1 ? 'secondary' : getGroupStatus(g, idx).severity"
+                    :value="t(getGroupStatus(g, idx).labelKey)"
                     class="!h-6 !px-2 !text-[13px]"
                   />
                 </div>

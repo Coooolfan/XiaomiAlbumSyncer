@@ -149,6 +149,8 @@ export default {
     },
     status: {
       completed: '完成',
+      partial: '部分完成',
+      failed: '失败',
       running: '进行中',
       terminated: '终止',
       unknown: '未知',
@@ -192,6 +194,7 @@ export default {
       noHistory: '暂无历史',
       checks: '{n} 次检查',
       assets: '{n} 个资产',
+      assetsProgress: '{success}/{total} 成功',
       justNow: '刚刚',
       minutesAgo: '{n} 分钟前',
       hoursAgo: '{n} 小时前',

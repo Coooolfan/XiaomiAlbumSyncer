@@ -24,6 +24,7 @@ export type CrontabDto = {
             readonly fetchedAllAssets: boolean;
             readonly isCompleted: boolean;
             readonly detailsCount: number;
+            readonly failedDetailsCount: number;
         }>;
     }
 }

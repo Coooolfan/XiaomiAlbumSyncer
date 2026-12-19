@@ -7,6 +7,7 @@ import DataTable from 'primevue/datatable'
 import Dialog from 'primevue/dialog'
 import Tag from 'primevue/tag'
 import type { CrontabDto, CrontabHistoryDetailDto } from '@/__generated/model/dto'
+import { resolveHistoryRunStatus } from '@/utils/historyStatus'
 
 type CrontabHistory = CrontabDto['CrontabController/DEFAULT_CRONTAB']['histories'][number]
 type CrontabHistoryDetail =
@@ -71,11 +72,13 @@ const { t, locale } = useI18n()
 const historyStatus = computed(() => {
   const history = props.history
   if (!history) return { severity: 'secondary' as const, label: t('schedule.status.unknown') }
-  if (history.isCompleted)
-    return { severity: 'success' as const, label: t('schedule.status.completed') }
-  if (!history.endTime && props.running)
-    return { severity: 'info' as const, label: t('schedule.status.running') }
-  return { severity: 'warn' as const, label: t('schedule.status.terminated') }
+  const status = resolveHistoryRunStatus({
+    endTime: history.endTime,
+    running: props.running,
+    detailsCount: history.detailsCount,
+    failedDetailsCount: history.failedDetailsCount,
+  })
+  return { severity: status.severity, label: t(status.labelKey) }
 })
 
 function formatTime(value?: string) {

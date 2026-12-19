@@ -1,12 +1,18 @@
 package com.coooolfan.xiaomialbumsyncer.service
 
 import com.coooolfan.xiaomialbumsyncer.controller.CrontabController.Companion.CRONTAB_WITH_ALBUMS_FETCHER
+import com.coooolfan.xiaomialbumsyncer.model.Album
+import com.coooolfan.xiaomialbumsyncer.model.Asset
+import com.coooolfan.xiaomialbumsyncer.model.AssetType
 import com.coooolfan.xiaomialbumsyncer.model.CloudProvider
 import com.coooolfan.xiaomialbumsyncer.model.CrontabConfig
+import com.coooolfan.xiaomialbumsyncer.model.CrontabHistory
+import com.coooolfan.xiaomialbumsyncer.model.CrontabHistoryDetail
 import com.coooolfan.xiaomialbumsyncer.model.CrontabSyncMode
 import com.coooolfan.xiaomialbumsyncer.model.ProviderAccount
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabCreateInput
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabUpdateInput
+import com.coooolfan.xiaomialbumsyncer.utils.CrontabHistoryFailedDetailsCountResolver
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
@@ -23,6 +29,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.time.Instant
 
 class CrontabServiceTest {
 
@@ -118,6 +125,125 @@ class CrontabServiceTest {
                 )
             }
             assertTrue(refreshes.isEmpty())
+        }
+    }
+
+    @Test
+    fun historyGroupsAndResolverCountFailedDetails(@TempDir directory: Path) {
+        withTestService(directory) { sql, service, _ ->
+            val accountId = insertAccount(sql, CloudProvider.XIAOMI, "10009")
+            val album = sql.saveCommand(Album {
+                this.accountId = accountId
+                remoteKey = "1"
+                name = "Camera"
+                shadow = false
+                assetCount = 2
+                lastUpdateTime = Instant.EPOCH
+            }, SaveMode.INSERT_ONLY).execute().modifiedEntity
+            val asset1 = sql.saveCommand(Asset {
+                remoteKey = "a1"
+                albumId = album.id
+                fileName = "1.jpg"
+                type = AssetType.IMAGE
+                dateTaken = Instant.EPOCH
+                checksum = "c1"
+                mimeType = "image/jpeg"
+                title = "1"
+                size = 10
+            }, SaveMode.INSERT_ONLY).execute().modifiedEntity
+            val asset2 = sql.saveCommand(Asset {
+                remoteKey = "a2"
+                albumId = album.id
+                fileName = "2.jpg"
+                type = AssetType.IMAGE
+                dateTaken = Instant.EPOCH
+                checksum = "c2"
+                mimeType = "image/jpeg"
+                title = "2"
+                size = 10
+            }, SaveMode.INSERT_ONLY).execute().modifiedEntity
+
+            val crontab = service.createCrontab(
+                CrontabCreateInput(
+                    name = "daily",
+                    description = "",
+                    enabled = true,
+                    syncMode = CrontabSyncMode.CURSOR,
+                    config = baseConfig(subscribeCloudEvents = false),
+                    accountId = accountId,
+                    albumIds = listOf(album.id),
+                ),
+                CRONTAB_WITH_ALBUMS_FETCHER,
+            )
+
+            fun insertHistory(startSec: Long, endSec: Long?): Long =
+                sql.saveCommand(CrontabHistory {
+                    crontabId = crontab.id
+                    startTime = Instant.ofEpochSecond(startSec)
+                    endTime = endSec?.let { Instant.ofEpochSecond(it) }
+                    fetchedAllAssets = endSec != null
+                }, SaveMode.INSERT_ONLY).execute().modifiedEntity.id
+
+            fun insertDetail(
+                historyId: Long,
+                assetId: Long,
+                downloadOk: Boolean,
+                sha1Ok: Boolean = true,
+                exifOk: Boolean = true,
+                fsTimeOk: Boolean = true,
+            ) {
+                sql.saveCommand(CrontabHistoryDetail {
+                    crontabHistoryId = historyId
+                    this.assetId = assetId
+                    downloadTime = Instant.EPOCH
+                    filePath = "/tmp/$assetId.jpg"
+                    downloadCompleted = downloadOk
+                    sha1Verified = sha1Ok
+                    exifFilled = exifOk
+                    fsTimeUpdated = fsTimeOk
+                }, SaveMode.INSERT_ONLY).execute()
+            }
+
+            // 1. 两条连续 0 资产已完成记录（折叠为 1 组）
+            val zero1 = insertHistory(100, 101)
+            val zero2 = insertHistory(200, 201)
+            // 2. 全部成功（2/2）
+            val okHistory = insertHistory(300, 305)
+            insertDetail(okHistory, asset1.id, downloadOk = true)
+            insertDetail(okHistory, asset2.id, downloadOk = true)
+            // 3. 部分失败（1 成功，1 EXIF 失败）
+            val partialHistory = insertHistory(400, 405)
+            insertDetail(partialHistory, asset1.id, downloadOk = true)
+            insertDetail(partialHistory, asset2.id, downloadOk = true, exifOk = false)
+            // 4. 全部失败（2 下载失败）
+            val failedHistory = insertHistory(500, 505)
+            insertDetail(failedHistory, asset1.id, downloadOk = false)
+            insertDetail(failedHistory, asset2.id, downloadOk = false)
+            // 5. 异常中断（endTime 为 null）
+            val interruptedHistory = insertHistory(600, null)
+
+            val page = service.listCrontabHistoryGroups(crontab.id, pageIndex = 0, pageSize = 10)
+            assertEquals(5, page.rows.size)
+
+            val byId = page.rows.associateBy { it.historyId }
+            assertEquals(0L, byId[interruptedHistory]!!.detailsCount)
+            assertEquals(0L, byId[interruptedHistory]!!.failedDetailsCount)
+            assertEquals(2L, byId[failedHistory]!!.detailsCount)
+            assertEquals(2L, byId[failedHistory]!!.failedDetailsCount)
+            assertEquals(2L, byId[partialHistory]!!.detailsCount)
+            assertEquals(1L, byId[partialHistory]!!.failedDetailsCount)
+            assertEquals(2L, byId[okHistory]!!.detailsCount)
+            assertEquals(0L, byId[okHistory]!!.failedDetailsCount)
+            assertEquals(2L, byId[zero2]!!.runCount)
+            assertEquals(0L, byId[zero2]!!.failedDetailsCount)
+
+            val resolved = CrontabHistoryFailedDetailsCountResolver(sql)
+                .resolve(listOf(zero1, okHistory, partialHistory, failedHistory, interruptedHistory))
+            assertEquals(0L, resolved[zero1])
+            assertEquals(0L, resolved[okHistory])
+            assertEquals(1L, resolved[partialHistory])
+            assertEquals(2L, resolved[failedHistory])
+            assertEquals(0L, resolved[interruptedHistory])
         }
     }
 
