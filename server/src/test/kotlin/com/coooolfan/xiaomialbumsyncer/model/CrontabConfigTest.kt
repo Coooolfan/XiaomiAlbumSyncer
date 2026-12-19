@@ -37,6 +37,7 @@ class CrontabConfigTest {
         assertEquals(2, config.fileTimeWorkers)
         assertTrue(config.downloadAudios)
         assertTrue(config.notify)
+        assertFalse(config.subscribeCloudEvents)
     }
 
     @Test
@@ -49,6 +50,7 @@ class CrontabConfigTest {
         assertEquals("UTC", config.rewriteExifTimeZone)
         assertTrue(config.downloadAudios)
         assertTrue(config.notify)
+        assertFalse(config.subscribeCloudEvents)
     }
 
     @Test
@@ -71,6 +73,7 @@ class CrontabConfigTest {
             fileTimeWorkers = 6,
             downloadAudios = false,
             notify = false,
+            subscribeCloudEvents = true,
         )
 
         val restored = mapper.readValue<CrontabConfig>(mapper.writeValueAsString(config))
@@ -78,6 +81,7 @@ class CrontabConfigTest {
         assertEquals(config, restored)
         assertFalse(restored.downloadAudios)
         assertFalse(restored.notify)
+        assertTrue(restored.subscribeCloudEvents)
     }
 
     @Test

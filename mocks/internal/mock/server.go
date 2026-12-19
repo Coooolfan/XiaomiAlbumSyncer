@@ -21,10 +21,15 @@ type Server struct {
 	publicURL string
 	mux       *http.ServeMux
 	icloud    *icloudLibrary
+	push      *PushHub
 }
 
 func NewServer(state *State, publicURL string) http.Handler {
-	server := &Server{state: state, publicURL: strings.TrimRight(publicURL, "/"), mux: http.NewServeMux()}
+	return NewServerWithPush(state, publicURL, nil)
+}
+
+func NewServerWithPush(state *State, publicURL string, push *PushHub) http.Handler {
+	server := &Server{state: state, publicURL: strings.TrimRight(publicURL, "/"), mux: http.NewServeMux(), push: push}
 	server.icloud = newIcloudLibrary(server.baseURL)
 	server.routes()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -37,6 +42,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/user/login", s.preLogin)
 	s.mux.HandleFunc("GET /mock/login", s.loginRedirect)
 	s.mux.HandleFunc("GET /mock/token", s.issueToken)
+	s.mux.HandleFunc("GET /pass/serviceLogin", s.passportServiceLogin)
+	s.mux.HandleFunc("GET /mock/push-token", s.issuePushToken)
 	s.mux.HandleFunc("GET /gallery/user/album/list", s.albumList)
 	s.mux.HandleFunc("GET /gallery/user/galleries", s.galleryList)
 	s.mux.HandleFunc("GET /gallery/user/timeline", s.timeline)
@@ -487,6 +494,9 @@ func (s *Server) reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.icloud.reset()
+	if s.push != nil {
+		s.push.Reset()
+	}
 	seed, revision := s.state.Health()
 	writeJSON(w, http.StatusOK, map[string]any{"seed": seed, "revision": revision})
 }
@@ -512,6 +522,17 @@ func (s *Server) mutations(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusBadRequest, 40012, err.Error())
 		return
+	}
+	if s.push != nil {
+		notifiedUsers := map[string]struct{}{}
+		for _, op := range request.Operations {
+			if op.Op == "addAssets" || op.Op == "deleteAssets" || op.Op == "addAlbum" {
+				if _, seen := notifiedUsers[op.UserID]; !seen {
+					notifiedUsers[op.UserID] = struct{}{}
+					s.push.NotifyGallery(op.UserID, s.state.GalleryWatermark(op.UserID))
+				}
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, result)
 }

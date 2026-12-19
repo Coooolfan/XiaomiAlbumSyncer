@@ -166,6 +166,7 @@ const messages: typeof zh = {
       skipExisting: 'Skip existing',
       rewriteFsTime: 'Rewrite file time',
       sha1: 'SHA1 check',
+      cloudEvents: 'Cloud events',
     },
     row: {
       toggleHintEnabled: 'Enabled, click to disable',
@@ -398,6 +399,8 @@ const messages: typeof zh = {
       downloadAudios: 'Download recordings',
       notify: 'Send notifications',
       enabled: 'Scheduled trigger',
+      subscribeCloudEvents: 'Cloud event trigger',
+      subscribeCloudEventsHint: 'Syncs immediately on album changes; Cron remains fallback.',
     },
     notice: {
       text: '{records} are {independent} and {impact} across scheduled tasks. Even for the {sameAsset}, its {status} is {judged} in each task.',

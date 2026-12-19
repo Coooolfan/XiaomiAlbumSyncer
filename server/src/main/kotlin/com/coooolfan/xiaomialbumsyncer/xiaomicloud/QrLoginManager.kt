@@ -1,5 +1,6 @@
 package com.coooolfan.xiaomialbumsyncer.xiaomicloud
 
+import com.coooolfan.xiaomialbumsyncer.model.dto.generateXiaomiDeviceId
 import com.coooolfan.xiaomialbumsyncer.service.ProviderAccountService
 import com.coooolfan.xiaomialbumsyncer.utils.*
 import com.fasterxml.jackson.databind.JsonNode
@@ -70,7 +71,7 @@ class QrLoginManager(private val accountService: ProviderAccountService) {
      */
     fun createSession(): QrLoginSessionView {
         sessions.values.removeIf { Instant.now().isAfter(it.expiresAt) }
-        val deviceId = "wb_" + UUID.randomUUID().toString()
+        val deviceId = generateXiaomiDeviceId()
         val session = Session(
             id = UUID.randomUUID().toString(),
             expiresAt = Instant.now().plusSeconds(SESSION_TTL_SECONDS),
@@ -182,7 +183,7 @@ class QrLoginManager(private val accountService: ProviderAccountService) {
         }
 
         return try {
-            val account = accountService.upsertCredentials(userId, passToken)
+            val account = accountService.upsertCredentials(userId, passToken, session.cookies["deviceId"])
             session.view = QrLoginStatusView(QrLoginStatus.SUCCESS, account.nickname, account.userId)
             log.info("会话 {} 扫码成功，账号 {}({}) 凭证已写入", session.id, account.id, userId)
             true

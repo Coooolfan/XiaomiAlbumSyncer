@@ -64,6 +64,7 @@ export function createDefaultCronConfig(defaultTz: string): CrontabConfig {
     exifProcessors: 2,
     fileTimeWorkers: 2,
     notify: true,
+    subscribeCloudEvents: false,
   }
 }
 
@@ -104,6 +105,7 @@ export function mapCrontabToForm(item: Crontab, fallbackTz: string): LocalCronFo
       exifProcessors: item.config.exifProcessors ?? 2,
       fileTimeWorkers: item.config.fileTimeWorkers ?? 2,
       notify: item.config.notify ?? true,
+      subscribeCloudEvents: item.config.subscribeCloudEvents ?? false,
     },
     albumIds: [...item.albumIds],
   }

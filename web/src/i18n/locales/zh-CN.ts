@@ -163,6 +163,7 @@ export default {
       skipExisting: '跳过已存在',
       rewriteFsTime: '重写文件时间',
       sha1: 'SHA1 校验',
+      cloudEvents: '云端事件',
     },
     row: {
       toggleHintEnabled: '已启用，点击禁用',
@@ -392,6 +393,8 @@ export default {
       downloadAudios: '下载录音',
       notify: '发送通知',
       enabled: '定时触发',
+      subscribeCloudEvents: '云端事件触发',
+      subscribeCloudEventsHint: '相册变动时即时触发同步，定时计划兜底（不含录音与共享）',
     },
     notice: {
       text: '不同计划任务的{records}{independent}，{impact}。即使是{sameAsset}，在不同计划任务中，其{status}也会{judged}。',

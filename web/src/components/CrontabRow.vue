@@ -241,6 +241,7 @@ const enabledOptionTags = computed(() => {
   if (c.rewriteExifTime) tags.push(t('schedule.options.exif'))
   if (props.crontab.syncMode === 'CURSOR') tags.push(t('cronform.advanced.syncModeCursor'))
   else if (props.crontab.syncMode === 'TIMELINE') tags.push(t('cronform.advanced.syncModeTimeline'))
+  if (c.subscribeCloudEvents) tags.push(t('schedule.options.cloudEvents'))
   if (c.skipExistingFile) tags.push(t('schedule.options.skipExisting'))
   if (c.rewriteFileSystemTime) tags.push(t('schedule.options.rewriteFsTime'))
   if (c.checkSha1) tags.push(t('schedule.options.sha1'))
@@ -389,9 +390,16 @@ onUnmounted(() => {
       </button>
 
       <!-- name + description -->
-      <div class="flex min-w-0 flex-1 items-baseline gap-2">
+      <div class="flex min-w-0 flex-1 items-center gap-2">
         <span class="truncate text-[14px] font-medium text-slate-800 dark:text-slate-100">
           {{ crontab.name }}
+        </span>
+        <span
+          v-if="crontab.enabled && crontab.config?.subscribeCloudEvents"
+          class="hidden shrink-0 items-center gap-1 rounded border border-slate-200/90 bg-slate-100/70 px-1.5 py-0.5 text-[11px] font-medium leading-none text-slate-600 dark:border-slate-700/80 dark:bg-slate-800/70 dark:text-slate-300 sm:inline-flex"
+        >
+          <i class="pi pi-cloud text-[10px] text-slate-500 dark:text-slate-400" />
+          {{ t('schedule.options.cloudEvents') }}
         </span>
         <span
           v-if="crontab.description"

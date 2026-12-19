@@ -298,7 +298,24 @@ data class AlbumSyncInfo(
     val albumId: Long,
     val incrementalTag: String,
     val totalImageCount: Long,
-)
+) {
+    /**
+     * 判断远端相册水位是否领先于本地续拉位点。
+     *
+     * 小米 `/gallery/allitems` 返回的 `syncTag` 为全局下一位点（可能大于未变动相册各自的 `incrementalTag`），
+     * 因此双方均为整数时按 `remote > local` 判定；非整数或本地无基线时退化为不等判定。
+     */
+    fun hasChangesSince(localCursor: String?): Boolean {
+        if (localCursor == null) return true
+        val remoteTag = incrementalTag.toLongOrNull()
+        val localTag = localCursor.toLongOrNull()
+        return if (remoteTag != null && localTag != null) {
+            remoteTag > localTag
+        } else {
+            localCursor != incrementalTag
+        }
+    }
+}
 
 data class AllItemsPage(
     val syncTag: String,

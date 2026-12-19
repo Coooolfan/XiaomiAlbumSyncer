@@ -6,6 +6,8 @@ import com.coooolfan.xiaomialbumsyncer.controller.CrontabCurrentStats
 import com.coooolfan.xiaomialbumsyncer.controller.CrontabHistoryGroup
 import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabCreateInput
+import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabUpdateInput
+import com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager
 import org.babyfish.jimmer.Page
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.babyfish.jimmer.sql.fetcher.Fetcher
@@ -29,19 +31,37 @@ class CrontabService(private val sql: KSqlClient) {
     @Inject
     private lateinit var taskScheduler: TaskScheduler
 
+    @Inject
+    private lateinit var miPushManager: MiPushManager
+
+    internal var onRefreshSchedulers: (reloadJobs: Boolean, reconcilePush: Boolean) -> Unit =
+        { reloadJobs, reconcilePush ->
+            if (reloadJobs) taskScheduler.initJobs()
+            if (reconcilePush) miPushManager.reconcile()
+        }
+
     private val log = LoggerFactory.getLogger(this.javaClass)
 
     fun createCrontab(input: CrontabCreateInput, fetcher: Fetcher<Crontab>): Crontab {
-        validateSyncMode(input.accountId, input.syncMode)
+        val provider = sql.findById(ProviderAccount::class, input.accountId)?.provider
+            ?: throw IllegalArgumentException("账号不存在: ${input.accountId}")
+        validateCrontabOptions(provider, input.syncMode, input.config)
         val execute = sql.saveCommand(input, SaveMode.INSERT_ONLY).execute(fetcher)
-        taskScheduler.initJobs()
+        refreshSchedulers()
         return execute.modifiedEntity
     }
 
-    private fun validateSyncMode(accountId: Long, mode: CrontabSyncMode) {
-        require(mode != CrontabSyncMode.TIMELINE || sql.findById(ProviderAccount::class, accountId)?.provider != CloudProvider.ICLOUD) {
+    private fun validateCrontabOptions(provider: CloudProvider, mode: CrontabSyncMode, config: CrontabConfig) {
+        require(mode != CrontabSyncMode.TIMELINE || provider != CloudProvider.ICLOUD) {
             "iCloud 不支持时间线同步，请选择全量或位点增量"
         }
+        require(!config.subscribeCloudEvents || (provider == CloudProvider.XIAOMI && mode == CrontabSyncMode.CURSOR)) {
+            "云端事件触发仅支持小米云账号的位点增量模式"
+        }
+    }
+
+    private fun refreshSchedulers(reloadJobs: Boolean = true, reconcilePush: Boolean = true) {
+        onRefreshSchedulers(reloadJobs, reconcilePush)
     }
 
     fun queryCrontab(fetcher: Fetcher<Crontab>): List<Crontab> {
@@ -54,7 +74,7 @@ class CrontabService(private val sql: KSqlClient) {
         sql.executeDelete(Crontab::class) {
             where(table.id eq id)
         }
-        taskScheduler.initJobs()
+        refreshSchedulers()
     }
 
     fun clearCrontabHistory(crontabId: Long) {
@@ -126,13 +146,21 @@ class CrontabService(private val sql: KSqlClient) {
     }
 
 
-    fun updateCrontab(crontab: Crontab, fetcher: Fetcher<Crontab>): Crontab {
-        if (org.babyfish.jimmer.ImmutableObjects.isLoaded(crontab, "syncMode")) {
-            val existing = sql.findById(Crontab::class, crontab.id) ?: throw IllegalArgumentException("定时任务不存在")
-            validateSyncMode(existing.accountId, crontab.syncMode)
+    fun updateCrontab(crontabId: Long, input: CrontabUpdateInput, fetcher: Fetcher<Crontab>): Crontab {
+        if (input.syncMode != null || input.config != null) {
+            val existing = sql.findById(CRONTAB_VALIDATION_FETCHER, crontabId)
+                ?: throw IllegalArgumentException("定时任务不存在")
+            validateCrontabOptions(
+                existing.account.provider,
+                input.syncMode ?: existing.syncMode,
+                input.config ?: existing.config,
+            )
         }
-        val execute = sql.saveCommand(crontab, SaveMode.UPDATE_ONLY).execute(fetcher)
-        taskScheduler.initJobs()
+        val execute = sql.saveCommand(input.toEntity { id = crontabId }, SaveMode.UPDATE_ONLY).execute(fetcher)
+        val reloadJobs = input.enabled != null || input.syncMode != null || input.config != null ||
+            input.name != null || input.albumIds != null
+        val reconcilePush = input.enabled != null || input.syncMode != null || input.config != null
+        refreshSchedulers(reloadJobs = reloadJobs, reconcilePush = reconcilePush)
         return execute.modifiedEntity
     }
 
@@ -414,5 +442,13 @@ class CrontabService(private val sql: KSqlClient) {
         return assetPathMap
     }
 
-
+    companion object {
+        private val CRONTAB_VALIDATION_FETCHER = newFetcher(Crontab::class).by {
+            syncMode()
+            config()
+            account {
+                provider()
+            }
+        }
+    }
 }

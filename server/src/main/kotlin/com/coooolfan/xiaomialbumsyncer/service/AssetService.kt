@@ -222,7 +222,7 @@ class AssetService(private val sql: KSqlClient, private val api: XiaoMiApi, priv
                 where(table.id eq album.id)
             }
         }
-        if (cursor == remote.incrementalTag) return // 续拉位点已到达当前相册水位
+        if (!remote.hasChangesSince(cursor)) return // 续拉位点已到达或超过当前相册水位
 
         val accountId = album.accountId
         var syncTag = cursor ?: "0"

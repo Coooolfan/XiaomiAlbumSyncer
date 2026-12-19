@@ -77,12 +77,23 @@ const hasRecordingAlbum = computed(() =>
 )
 
 const isICloud = computed(() => selectedAccount.value?.provider === 'ICLOUD')
+const canSubscribeCloudEvents = computed(
+  () => selectedAccount.value?.provider === 'XIAOMI' && form.value.syncMode === 'CURSOR',
+)
 watch(
-  [isICloud, () => form.value.config.checkSha1],
-  ([value]) => {
-    if (value && form.value.syncMode === 'TIMELINE') form.value.syncMode = 'CURSOR'
-    if (!value && form.value.config.checkSha1) {
+  [
+    isICloud,
+    canSubscribeCloudEvents,
+    () => form.value.config.checkSha1,
+    () => form.value.config.subscribeCloudEvents,
+  ],
+  ([icloud, canSubscribe]) => {
+    if (icloud && form.value.syncMode === 'TIMELINE') form.value.syncMode = 'CURSOR'
+    if (!icloud && form.value.config.checkSha1) {
       form.value.config = { ...form.value.config, checkSha1: false }
+    }
+    if (!canSubscribe && form.value.config.subscribeCloudEvents) {
+      form.value.config = { ...form.value.config, subscribeCloudEvents: false }
     }
   },
   { immediate: true },
@@ -446,6 +457,28 @@ watch(
                 <div v-if="formErrors.timeZone" class="text-[13px] text-red-600">
                   {{ formErrors.timeZone }}
                 </div>
+              </div>
+
+              <div
+                v-if="canSubscribeCloudEvents"
+                class="rounded-lg border border-slate-200 bg-slate-50/60 px-3.5 py-3 dark:border-slate-700 dark:bg-slate-800/40"
+              >
+                <div class="flex items-center justify-between gap-3">
+                  <label
+                    for="cron-subscribe-cloud-events"
+                    class="flex items-center gap-2 text-[13px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none"
+                  >
+                    <i class="pi pi-cloud text-xs text-slate-500 dark:text-slate-400" />
+                    <span>{{ t('cronform.toggle.subscribeCloudEvents') }}</span>
+                  </label>
+                  <ToggleSwitch
+                    v-model="form.config.subscribeCloudEvents"
+                    inputId="cron-subscribe-cloud-events"
+                  />
+                </div>
+                <p class="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  {{ t('cronform.toggle.subscribeCloudEventsHint') }}
+                </p>
               </div>
             </div>
 

@@ -85,7 +85,7 @@ class CrontabController(private val service: CrontabService) {
     @Api
     @Mapping("/{crontabId}", method = [MethodType.PUT])
     fun updateCrontab(@Body input: CrontabUpdateInput, @Path crontabId: Long): @FetchBy("DEFAULT_CRONTAB") Crontab {
-        return service.updateCrontab(input.toEntity { id = crontabId }, DEFAULT_CRONTAB)
+        return service.updateCrontab(crontabId, input, DEFAULT_CRONTAB)
     }
 
     /**

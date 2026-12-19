@@ -12,6 +12,9 @@ type Stats struct {
 	PeakConcurrentDownloads int64               `json:"peakConcurrentDownloads"`
 	UnexpectedRequests      int64               `json:"unexpectedRequests"`
 	Notifications           int64               `json:"notifications"`
+	PushActiveConnections   int64               `json:"pushActiveConnections"`
+	PushCBinds              int64               `json:"pushCBinds"`
+	PushEventsSent          int64               `json:"pushEventsSent"`
 }
 
 func NewStats() *Stats {
@@ -29,6 +32,9 @@ func (s *Stats) Reset() {
 	s.PeakConcurrentDownloads = 0
 	s.UnexpectedRequests = 0
 	s.Notifications = 0
+	s.PushActiveConnections = 0
+	s.PushCBinds = 0
+	s.PushEventsSent = 0
 }
 
 func (s *Stats) RecordRoute(path string) {
@@ -60,6 +66,24 @@ func (s *Stats) Notify() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Notifications++
+}
+
+func (s *Stats) SetPushActiveConnections(count int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.PushActiveConnections = count
+}
+
+func (s *Stats) RecordPushCBind() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.PushCBinds++
+}
+
+func (s *Stats) RecordPushEvent() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.PushEventsSent++
 }
 
 func (s *Stats) BeginDownload() {
@@ -102,5 +126,8 @@ func (s *Stats) Snapshot() map[string]any {
 		"peakConcurrentDownloads": s.PeakConcurrentDownloads,
 		"unexpectedRequests":      s.UnexpectedRequests,
 		"notifications":           s.Notifications,
+		"pushActiveConnections":   s.PushActiveConnections,
+		"pushCBinds":              s.PushCBinds,
+		"pushEventsSent":          s.PushEventsSent,
 	}
 }

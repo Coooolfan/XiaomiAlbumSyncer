@@ -83,6 +83,39 @@ func (s *State) login(userID, passToken string) (*Account, bool) {
 	return account, true
 }
 
+func (s *State) accountByUserID(userID string) (*Account, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	account := s.data.Accounts[userID]
+	return account, account != nil
+}
+
+func (s *State) findAccountByPushToken(token string) (*Account, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, account := range s.data.Accounts {
+		if pushServiceToken(account) == token {
+			return account, true
+		}
+	}
+	return nil, false
+}
+
+// GalleryWatermark 返回账号所有相册变更序号之和，每次相册资产增删都会严格单调递增。
+func (s *State) GalleryWatermark(userID string) int64 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	account := s.data.Accounts[userID]
+	if account == nil {
+		return 0
+	}
+	var total int64
+	for _, album := range account.GalleryAlbums {
+		total += int64(len(album.Changes))
+	}
+	return total
+}
+
 func (s *State) deleted(id int64) (deletedMedia, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

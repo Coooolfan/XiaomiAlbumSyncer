@@ -21,6 +21,7 @@ class MockXiaomiApiServer private constructor(
     private val process: Process,
     private val output: MutableList<String>,
     val baseUrl: String,
+    val pushPort: Int?,
 ) : AutoCloseable {
 
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
@@ -57,6 +58,35 @@ class MockXiaomiApiServer private constructor(
             Thread.sleep(25)
         }
         error("等待请求超时: $path，stats=${stats()}\nlogs=${logs()}")
+    }
+
+    fun pushEnvironment(debounceMs: Long = 200L): Map<String, String> {
+        val port = pushPort ?: return emptyMap()
+        return mapOf(
+            "XIAOMI_PASSPORT_BASE_URL" to baseUrl,
+            "XIAOMI_PUSH_HOST" to "127.0.0.1",
+            "XIAOMI_PUSH_PORT" to port.toString(),
+            "XIAOMI_PUSH_TLS" to "false",
+            "XIAOMI_PUSH_DEBOUNCE_MS" to debounceMs.toString(),
+        )
+    }
+
+    fun awaitPushActiveConnections(expected: Long, timeout: Duration = Duration.ofSeconds(10)) {
+        val deadline = System.nanoTime() + timeout.toNanos()
+        while (System.nanoTime() < deadline) {
+            if (stats().path("pushActiveConnections").asLong() == expected) return
+            Thread.sleep(25)
+        }
+        error("等待 MiPush 活跃连接数达到 $expected 超时，stats=${stats()}\nlogs=${logs()}")
+    }
+
+    fun awaitRouteCountAtLeast(path: String, minCount: Long, timeout: Duration = Duration.ofSeconds(10)) {
+        val deadline = System.nanoTime() + timeout.toNanos()
+        while (System.nanoTime() < deadline) {
+            if (routeCount(path) >= minCount) return
+            Thread.sleep(25)
+        }
+        error("等待请求 $path 达到 $minCount 次超时，stats=${stats()}\nlogs=${logs()}")
     }
 
     fun stats(): JsonNode {
@@ -113,24 +143,33 @@ class MockXiaomiApiServer private constructor(
     }
 
     companion object {
-        fun start(): MockXiaomiApiServer {
+        fun start(enablePush: Boolean = false): MockXiaomiApiServer {
             val executable = requiredProperty("xiaomi.e2e.mockExecutable")
             val scenario = requiredProperty("xiaomi.e2e.mockScenario")
             check(Files.isRegularFile(Path.of(executable))) { "Mock Xiaomi 可执行文件不存在: $executable" }
             check(Files.isRegularFile(Path.of(scenario))) { "Mock Xiaomi 场景不存在: $scenario" }
             val port = ServerSocket(0, 0, InetAddress.getLoopbackAddress()).use { it.localPort }
+            val pushPort = if (enablePush) {
+                ServerSocket(0, 0, InetAddress.getLoopbackAddress()).use { it.localPort }
+            } else {
+                null
+            }
             val output = Collections.synchronizedList(mutableListOf<String>())
-            val process = ProcessBuilder(
+            val args = mutableListOf(
                 executable,
                 "--listen", "127.0.0.1:$port",
                 "--scenario", scenario,
-            ).redirectErrorStream(true).start()
+            )
+            if (pushPort != null) {
+                args += listOf("--push-listen", "127.0.0.1:$pushPort")
+            }
+            val process = ProcessBuilder(args).redirectErrorStream(true).start()
             thread(name = "mocks-output", isDaemon = true) {
                 process.inputStream.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
                     lines.forEach { output += it }
                 }
             }
-            return MockXiaomiApiServer(process, output, "http://127.0.0.1:$port").also {
+            return MockXiaomiApiServer(process, output, "http://127.0.0.1:$port", pushPort).also {
                 try {
                     it.awaitReady()
                 } catch (e: Exception) {
