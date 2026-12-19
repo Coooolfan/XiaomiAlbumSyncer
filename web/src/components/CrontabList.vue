@@ -39,7 +39,7 @@ const emit = defineEmits<{
   (e: 'executeExif', item: Crontab): void
   (e: 'executeRewriteFsTime', item: Crontab): void
   (e: 'clearHistory', item: Crontab): void
-  (e: 'viewHistoryDetails', history: CrontabHistory): void
+  (e: 'viewHistoryDetails', history: CrontabHistory, running: boolean): void
 }>()
 </script>
 
@@ -85,7 +85,7 @@ const emit = defineEmits<{
         @execute-exif="emit('executeExif', item)"
         @execute-rewrite-fs-time="emit('executeRewriteFsTime', item)"
         @clear-history="emit('clearHistory', item)"
-        @view-history-details="emit('viewHistoryDetails', $event)"
+        @view-history-details="(h, running) => emit('viewHistoryDetails', h, running)"
         @refresh="emit('refresh')"
       />
     </div>

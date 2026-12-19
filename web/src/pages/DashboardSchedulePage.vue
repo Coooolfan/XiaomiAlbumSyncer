@@ -188,6 +188,7 @@ const anyExecDialogVisible = computed(
     showClearHistoryVisible.value,
 )
 const selectedHistory = ref<CrontabHistory | null>(null)
+const selectedHistoryRunning = ref(false)
 const historyDetailRows = ref<ReadonlyArray<CrontabHistoryDetail>>([])
 const historyDetailsPageIndex = ref(0)
 const historyDetailsPageSize = ref(10)
@@ -237,8 +238,9 @@ async function loadHistoryDetails() {
   }
 }
 
-async function openHistoryDetails(history: CrontabHistory) {
+async function openHistoryDetails(history: CrontabHistory, running: boolean) {
   selectedHistory.value = history
+  selectedHistoryRunning.value = running
   historyDetailsPageIndex.value = 0
   historyDetailsError.value = null
   historyDetailRows.value = []
@@ -276,6 +278,7 @@ watch(albums, () => {
 watch(showHistoryDetailsDialog, (visible) => {
   if (visible) return
   selectedHistory.value = null
+  selectedHistoryRunning.value = false
   historyDetailRows.value = []
   historyDetailsPageIndex.value = 0
   historyDetailsError.value = null
@@ -425,6 +428,7 @@ watch(showHistoryDetailsDialog, (visible) => {
       v-if="showHistoryDetailsDialog"
       v-model:visible="showHistoryDetailsDialog"
       :history="selectedHistory"
+      :running="selectedHistoryRunning"
       :rows="historyDetailRows"
       :page-index="historyDetailsPageIndex"
       :page-size="historyDetailsPageSize"

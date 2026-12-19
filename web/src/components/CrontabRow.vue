@@ -31,7 +31,7 @@ const emit = defineEmits<{
   (e: 'executeExif'): void
   (e: 'executeRewriteFsTime'): void
   (e: 'clearHistory'): void
-  (e: 'viewHistoryDetails', history: CrontabHistory): void
+  (e: 'viewHistoryDetails', history: CrontabHistory, running: boolean): void
   (e: 'refresh'): void
   (e: 'toggleExpand'): void
 }>()
@@ -196,16 +196,24 @@ watch(
   },
 )
 
-function openHistoryGroup(g: CrontabHistoryGroup) {
+function isGroupRunning(g: CrontabHistoryGroup, index: number) {
+  return !g.endTime && props.crontab.running && historyPageIndex.value === 0 && index === 0
+}
+
+function openHistoryGroup(g: CrontabHistoryGroup, index: number) {
   if (g.runCount !== 1) return
-  emit('viewHistoryDetails', {
-    id: g.historyId,
-    startTime: g.startTime,
-    endTime: g.endTime,
-    fetchedAllAssets: true,
-    isCompleted: g.endTime != null,
-    detailsCount: g.detailsCount,
-  })
+  emit(
+    'viewHistoryDetails',
+    {
+      id: g.historyId,
+      startTime: g.startTime,
+      endTime: g.endTime,
+      fetchedAllAssets: true,
+      isCompleted: g.endTime != null,
+      detailsCount: g.detailsCount,
+    },
+    isGroupRunning(g, index),
+  )
 }
 
 const lastRunStatus = computed(() => {
@@ -217,7 +225,7 @@ const lastRunStatus = computed(() => {
       class: 'text-emerald-700 dark:text-emerald-400',
       dot: 'bg-emerald-500',
     }
-  if (!h.endTime)
+  if (!h.endTime && props.crontab.running)
     return {
       label: t('schedule.status.running'),
       class: 'text-blue-700 dark:text-blue-400',
@@ -776,7 +784,7 @@ onUnmounted(() => {
             </div>
             <div v-else class="space-y-0.5">
               <button
-                v-for="g in historyGroups"
+                v-for="(g, idx) in historyGroups"
                 :key="g.historyId + '-' + g.runCount"
                 type="button"
                 class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition-colors"
@@ -785,12 +793,18 @@ onUnmounted(() => {
                     ? 'hover:bg-slate-200/60 dark:hover:bg-slate-800/70'
                     : 'cursor-default'
                 "
-                @click="openHistoryGroup(g)"
+                @click="openHistoryGroup(g, idx)"
               >
                 <div class="flex min-w-0 items-center gap-2">
                   <span
                     class="h-1.5 w-1.5 shrink-0 rounded-full"
-                    :class="g.endTime ? 'bg-emerald-500' : 'bg-blue-500'"
+                    :class="
+                      g.endTime
+                        ? 'bg-emerald-500'
+                        : isGroupRunning(g, idx)
+                          ? 'bg-blue-500'
+                          : 'bg-amber-500'
+                    "
                   />
                   <span class="truncate text-[13px] text-slate-700 dark:text-slate-200">
                     {{ formatTime(g.startTime) }} → {{ formatTime(g.endTime) }}
@@ -805,9 +819,21 @@ onUnmounted(() => {
                     }}
                   </span>
                   <Tag
-                    :severity="g.runCount > 1 ? 'secondary' : g.endTime ? 'success' : 'info'"
+                    :severity="
+                      g.runCount > 1
+                        ? 'secondary'
+                        : g.endTime
+                          ? 'success'
+                          : isGroupRunning(g, idx)
+                            ? 'info'
+                            : 'warn'
+                    "
                     :value="
-                      g.endTime ? t('schedule.status.completed') : t('schedule.status.running')
+                      g.endTime
+                        ? t('schedule.status.completed')
+                        : isGroupRunning(g, idx)
+                          ? t('schedule.status.running')
+                          : t('schedule.status.terminated')
                     "
                     class="!h-6 !px-2 !text-[13px]"
                   />

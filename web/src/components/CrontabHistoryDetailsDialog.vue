@@ -16,6 +16,7 @@ const props = withDefaults(
   defineProps<{
     visible: boolean
     history: CrontabHistory | null
+    running?: boolean
     rows: ReadonlyArray<CrontabHistoryDetail>
     pageIndex: number
     pageSize: number
@@ -24,6 +25,7 @@ const props = withDefaults(
     error?: string | null
   }>(),
   {
+    running: false,
     loading: false,
     error: null,
   },
@@ -71,7 +73,8 @@ const historyStatus = computed(() => {
   if (!history) return { severity: 'secondary' as const, label: t('schedule.status.unknown') }
   if (history.isCompleted)
     return { severity: 'success' as const, label: t('schedule.status.completed') }
-  if (!history.endTime) return { severity: 'info' as const, label: t('schedule.status.running') }
+  if (!history.endTime && props.running)
+    return { severity: 'info' as const, label: t('schedule.status.running') }
   return { severity: 'warn' as const, label: t('schedule.status.terminated') }
 })
 
@@ -88,7 +91,7 @@ function formatTime(value?: string) {
 
 function formatRange(history: CrontabHistory | null) {
   if (!history) return '-'
-  return `${formatTime(history.startTime)} → ${formatTime(history.endTime || history.startTime)}`
+  return `${formatTime(history.startTime)} → ${formatTime(history.endTime)}`
 }
 
 function resolveErrorMessage(error: string | null | undefined) {
