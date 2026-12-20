@@ -1730,6 +1730,31 @@
       "type": "com.coooolfan.xiaomialbumsyncer.controller.AssetController$Companion"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.controller.AuthController",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.service.AuthPolicyService"
+          ]
+        },
+        {
+          "name": "getAuthMethods",
+          "parameterTypes": []
+        },
+        {
+          "name": "getAuthSettings",
+          "parameterTypes": []
+        },
+        {
+          "name": "updateAuthSettings",
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.service.AuthSettingsUpdateRequest"
+          ]
+        }
+      ]
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.controller.CrontabController",
       "allDeclaredFields": true,
       "methods": [
@@ -1986,6 +2011,66 @@
         {
           "name": "getMounted",
           "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.controller.OidcController",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.service.OidcService"
+          ]
+        },
+        {
+          "name": "callback",
+          "parameterTypes": [
+            "org.noear.solon.core.handle.Context",
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "deleteBinding",
+          "parameterTypes": [
+            "long"
+          ]
+        },
+        {
+          "name": "listBindings",
+          "parameterTypes": []
+        },
+        {
+          "name": "renameBinding",
+          "parameterTypes": [
+            "long",
+            "com.coooolfan.xiaomialbumsyncer.service.OidcBindingRenameRequest"
+          ]
+        },
+        {
+          "name": "startBind",
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.service.OidcBindStartRequest"
+          ]
+        },
+        {
+          "name": "startLogin",
+          "parameterTypes": []
+        },
+        {
+          "name": "testDiscovery",
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.service.OidcDiscoveryTestRequest"
+          ]
+        },
+        {
+          "name": "updateConfig",
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.service.OidcConfigUpdateRequest"
+          ]
         }
       ]
     },
@@ -5228,6 +5313,210 @@
       ]
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBinding"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBinding$DefaultImpls"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingDraft"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingDraft$$",
+      "fields": [
+        {
+          "name": "INSTANCE"
+        }
+      ],
+      "methods": [
+        {
+          "name": "getType",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingDraft$$$DraftImpl"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingDraft$$$Impl"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingDraft$$$Implementor"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingDraft$$$Implementor$DefaultImpls"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingDraft$Builder"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingDraftKt"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingFetcherDsl"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingFetcherKt"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingProps"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingProps$CREATED_AT$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingProps$EMAIL$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingProps$ID$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingProps$ISSUER$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingProps$LAST_USED_AT$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingProps$NAME$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingProps$SUBJECT$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingProps$USERNAME$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcBindingPropsKt"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcConfig",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "getClientId",
+          "parameterTypes": []
+        },
+        {
+          "name": "getClientSecret",
+          "parameterTypes": []
+        },
+        {
+          "name": "getDisplayName",
+          "parameterTypes": []
+        },
+        {
+          "name": "getIssuerUrl",
+          "parameterTypes": []
+        },
+        {
+          "name": "getRedirectUri",
+          "parameterTypes": []
+        },
+        {
+          "name": "getScopes",
+          "parameterTypes": []
+        },
+        {
+          "name": "isConfigured",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcConfig$Companion"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcState"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcState$DefaultImpls"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateDraft"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateDraft$$",
+      "fields": [
+        {
+          "name": "INSTANCE"
+        }
+      ],
+      "methods": [
+        {
+          "name": "getType",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateDraft$$$DraftImpl"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateDraft$$$Impl"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateDraft$$$Implementor"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateDraft$$$Implementor$DefaultImpls"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateDraft$Builder"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateDraftKt"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateFetcherDsl"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateFetcherKt"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateProps"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateProps$BINDING_NAME$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateProps$CODE_VERIFIER$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateProps$CREATED_AT$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateProps$EXPIRES_AT$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateProps$FLOW$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateProps$ID$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateProps$NONCE$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateProps$REDIRECT_URI$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStateProps$SESSION_TOKEN_HASH$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.OidcStatePropsKt"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.model.PasskeyCredential"
     },
     {
@@ -5746,7 +6035,19 @@
       "type": "com.coooolfan.xiaomialbumsyncer.model.SystemConfigProps$NOTIFY_CONFIG$1"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.SystemConfigProps$OIDC_CONFIG$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.SystemConfigProps$OIDC_LOGIN_ENABLED$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.SystemConfigProps$PASSKEY_LOGIN_ENABLED$1"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.model.SystemConfigProps$PASSWORD$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.SystemConfigProps$PASSWORD_LOGIN_ENABLED$1"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.model.SystemConfigProps$PASS_TOKEN$1"
@@ -6231,6 +6532,32 @@
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.model.dto.XiaomiAccountInputsKt"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.oidc.OidcClient",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.fasterxml.jackson.databind.ObjectMapper"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.oidc.OidcClient$CacheEntry"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.oidc.OidcClient$Companion"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.oidc.OidcDiscoveryDocument"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.oidc.OidcTokenResponse"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.oidc.OidcVerifiedIdentity"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.pipeline.CrontabPipeline",
@@ -6894,6 +7221,105 @@
       "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$refreshAssetsFull$1$1$1"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.AuthMethodsResponse",
+      "methods": [
+        {
+          "name": "getInit",
+          "parameterTypes": []
+        },
+        {
+          "name": "getOidcAvailable",
+          "parameterTypes": []
+        },
+        {
+          "name": "getOidcDisplayName",
+          "parameterTypes": []
+        },
+        {
+          "name": "getOidcEnabled",
+          "parameterTypes": []
+        },
+        {
+          "name": "getPasskeyAvailable",
+          "parameterTypes": []
+        },
+        {
+          "name": "getPasskeyEnabled",
+          "parameterTypes": []
+        },
+        {
+          "name": "getPasswordEnabled",
+          "parameterTypes": []
+        },
+        {
+          "name": "getPasswordForcedByEnv",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.AuthPolicyService",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "org.babyfish.jimmer.sql.kt.KSqlClient",
+            "com.coooolfan.xiaomialbumsyncer.service.SystemConfigService"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.AuthSettingsResponse",
+      "methods": [
+        {
+          "name": "getOidcBindingCount",
+          "parameterTypes": []
+        },
+        {
+          "name": "getOidcConfigured",
+          "parameterTypes": []
+        },
+        {
+          "name": "getOidcLoginEnabled",
+          "parameterTypes": []
+        },
+        {
+          "name": "getPasskeyCount",
+          "parameterTypes": []
+        },
+        {
+          "name": "getPasskeyLoginEnabled",
+          "parameterTypes": []
+        },
+        {
+          "name": "getPasswordForcedByEnv",
+          "parameterTypes": []
+        },
+        {
+          "name": "getPasswordLoginEnabled",
+          "parameterTypes": []
+        },
+        {
+          "name": "getTotalOidcBindingCount",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.AuthSettingsUpdateRequest",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "boolean",
+            "boolean",
+            "boolean"
+          ]
+        }
+      ]
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.service.AuthenticatorAssertionResponse",
       "methods": [
         {
@@ -7265,6 +7691,185 @@
       "type": "com.coooolfan.xiaomialbumsyncer.service.NotifyService$Companion"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.OidcAuthorizeResponse",
+      "methods": [
+        {
+          "name": "getAuthorizationUrl",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.OidcBindStartRequest",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.OidcBindingInfo",
+      "methods": [
+        {
+          "name": "getCreatedAt",
+          "parameterTypes": []
+        },
+        {
+          "name": "getEmail",
+          "parameterTypes": []
+        },
+        {
+          "name": "getId",
+          "parameterTypes": []
+        },
+        {
+          "name": "getIssuer",
+          "parameterTypes": []
+        },
+        {
+          "name": "getLastUsedAt",
+          "parameterTypes": []
+        },
+        {
+          "name": "getMatchesCurrentIssuer",
+          "parameterTypes": []
+        },
+        {
+          "name": "getName",
+          "parameterTypes": []
+        },
+        {
+          "name": "getSubject",
+          "parameterTypes": []
+        },
+        {
+          "name": "getUsername",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.OidcBindingRenameRequest",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.OidcConfigUpdateRequest",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.OidcConfigView",
+      "methods": [
+        {
+          "name": "getClientId",
+          "parameterTypes": []
+        },
+        {
+          "name": "getDisplayName",
+          "parameterTypes": []
+        },
+        {
+          "name": "getHasClientSecret",
+          "parameterTypes": []
+        },
+        {
+          "name": "getIssuerUrl",
+          "parameterTypes": []
+        },
+        {
+          "name": "getOidcLoginEnabled",
+          "parameterTypes": []
+        },
+        {
+          "name": "getRedirectUri",
+          "parameterTypes": []
+        },
+        {
+          "name": "getScopes",
+          "parameterTypes": []
+        },
+        {
+          "name": "getSuggestedRedirectUri",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.OidcDiscoveryTestRequest",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.OidcDiscoveryTestResponse",
+      "methods": [
+        {
+          "name": "getAuthorizationEndpoint",
+          "parameterTypes": []
+        },
+        {
+          "name": "getIssuer",
+          "parameterTypes": []
+        },
+        {
+          "name": "getJwksUri",
+          "parameterTypes": []
+        },
+        {
+          "name": "getTokenEndpoint",
+          "parameterTypes": []
+        },
+        {
+          "name": "getUserinfoEndpoint",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.OidcService",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "org.babyfish.jimmer.sql.kt.KSqlClient",
+            "com.coooolfan.xiaomialbumsyncer.service.SystemConfigService",
+            "com.coooolfan.xiaomialbumsyncer.service.AuthPolicyService",
+            "com.coooolfan.xiaomialbumsyncer.oidc.OidcClient"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.OidcService$Companion"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.service.PasskeyAuthFinishRequest",
       "methods": [
         {
@@ -7422,6 +8027,14 @@
           "parameterTypes": [
             "org.babyfish.jimmer.sql.kt.KSqlClient",
             "com.coooolfan.xiaomialbumsyncer.service.SystemConfigService"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "org.babyfish.jimmer.sql.kt.KSqlClient",
+            "com.coooolfan.xiaomialbumsyncer.service.SystemConfigService",
+            "com.coooolfan.xiaomialbumsyncer.service.AuthPolicyService"
           ]
         },
         {
