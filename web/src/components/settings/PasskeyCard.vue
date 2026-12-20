@@ -6,6 +6,7 @@ import InputText from 'primevue/inputtext'
 import Dialog from 'primevue/dialog'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
+import ToggleSwitch from 'primevue/toggleswitch'
 import SettingSection from '@/components/settings/SettingSection.vue'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
@@ -13,6 +14,7 @@ import { api } from '@/ApiInstance'
 import { isWebAuthnSupported, registerPasskey } from '@/utils/passkey'
 import type { PasskeyCredentialInfo } from '@/utils/passkey'
 import { formatErrorMessage } from '@/utils/error'
+import type { AuthSettingsResponse } from '@/__generated/model/static'
 
 const { t, locale } = useI18n()
 const toast = useToast()
@@ -20,6 +22,8 @@ const confirm = useConfirm()
 
 const credentials = ref<PasskeyCredentialInfo[]>([])
 const loading = ref(false)
+const authSettings = ref<AuthSettingsResponse | null>(null)
+const updatingSwitch = ref(false)
 const webAuthnSupported = ref(false)
 const isInsecureContext = ref(false)
 
@@ -40,8 +44,43 @@ onMounted(async () => {
   } catch {
     isInsecureContext.value = false
   }
-  await loadCredentials()
+  await Promise.all([loadCredentials(), loadAuthSettings()])
 })
+
+async function loadAuthSettings() {
+  try {
+    authSettings.value = await api.authController.getAuthSettings()
+  } catch (e) {
+    const detail = formatErrorMessage(e)
+    toast.add({ severity: 'error', summary: t('common.toast.fetchFailed'), detail, life: 3000 })
+  }
+}
+
+async function onTogglePasskeyLogin(enabled: boolean) {
+  if (!authSettings.value || updatingSwitch.value) return
+  updatingSwitch.value = true
+  try {
+    authSettings.value = await api.authController.updateAuthSettings({
+      body: {
+        passwordLoginEnabled: authSettings.value.passwordLoginEnabled,
+        passkeyLoginEnabled: enabled,
+        oidcLoginEnabled: authSettings.value.oidcLoginEnabled,
+      },
+    })
+    toast.add({
+      severity: 'success',
+      summary: t('common.toast.success'),
+      detail: t('tokens.passkey.switchUpdated'),
+      life: 2000,
+    })
+  } catch (e) {
+    const detail = formatErrorMessage(e)
+    toast.add({ severity: 'error', summary: t('common.toast.error'), detail, life: 3500 })
+    await loadAuthSettings()
+  } finally {
+    updatingSwitch.value = false
+  }
+}
 
 async function loadCredentials() {
   loading.value = true
@@ -102,7 +141,7 @@ async function doRegister() {
       life: 2000,
     })
     showRegisterDialog.value = false
-    await loadCredentials()
+    await Promise.all([loadCredentials(), loadAuthSettings()])
   } catch (e) {
     console.error('Register passkey error:', e)
     const msg = formatErrorMessage(e)
@@ -199,7 +238,7 @@ async function doDelete(credentialId: string) {
       detail: t('tokens.passkey.deleted'),
       life: 2000,
     })
-    await loadCredentials()
+    await Promise.all([loadCredentials(), loadAuthSettings()])
   } catch (e) {
     const detail = formatErrorMessage(e)
     toast.add({
@@ -214,6 +253,26 @@ async function doDelete(credentialId: string) {
 
 <template>
   <SettingSection :title="t('tokens.passkey.title')" :description="t('tokens.passkey.description')">
+    <!-- 独立开关 -->
+    <div
+      v-if="authSettings"
+      class="mb-4 flex items-center justify-between gap-4 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/40 px-3.5 py-3"
+    >
+      <div class="min-w-0">
+        <div class="text-sm font-medium text-slate-800 dark:text-slate-100">
+          {{ t('tokens.passkey.loginSwitchLabel') }}
+        </div>
+        <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          {{ t('tokens.passkey.loginSwitchDesc') }}
+        </div>
+      </div>
+      <ToggleSwitch
+        :modelValue="authSettings.passkeyLoginEnabled"
+        :disabled="updatingSwitch"
+        @update:modelValue="onTogglePasskeyLogin"
+      />
+    </div>
+
     <!-- WebAuthn 不支持警告 -->
     <div
       v-if="!webAuthnSupported"

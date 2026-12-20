@@ -4,10 +4,12 @@ import { useI18n } from 'vue-i18n'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Dialog from 'primevue/dialog'
+import ToggleSwitch from 'primevue/toggleswitch'
 import SettingSection from '@/components/settings/SettingSection.vue'
 import { useToast } from 'primevue/usetoast'
 import { api } from '@/ApiInstance'
 import { formatErrorMessage } from '@/utils/error'
+import type { AuthSettingsResponse } from '@/__generated/model/static'
 
 const oldPassword = ref('')
 const newPassword = ref('')
@@ -15,16 +17,56 @@ const confirmPassword = ref('')
 const updatingPassword = ref(false)
 const showPasswordConfirmVisible = ref(false)
 const isInsecureContext = ref(false)
+
+const authSettings = ref<AuthSettingsResponse | null>(null)
+const updatingSwitch = ref(false)
+
 const toast = useToast()
 const { t } = useI18n()
 
-onMounted(() => {
+onMounted(async () => {
   try {
     isInsecureContext.value = typeof window !== 'undefined' && !window.isSecureContext
   } catch {
     isInsecureContext.value = false
   }
+  await loadAuthSettings()
 })
+
+async function loadAuthSettings() {
+  try {
+    authSettings.value = await api.authController.getAuthSettings()
+  } catch (e) {
+    const detail = formatErrorMessage(e)
+    toast.add({ severity: 'error', summary: t('common.toast.fetchFailed'), detail, life: 3000 })
+  }
+}
+
+async function onTogglePasswordLogin(enabled: boolean) {
+  if (!authSettings.value || updatingSwitch.value) return
+  updatingSwitch.value = true
+  try {
+    authSettings.value = await api.authController.updateAuthSettings({
+      body: {
+        passwordLoginEnabled: enabled,
+        passkeyLoginEnabled: authSettings.value.passkeyLoginEnabled,
+        oidcLoginEnabled: authSettings.value.oidcLoginEnabled,
+      },
+    })
+    toast.add({
+      severity: 'success',
+      summary: t('common.toast.success'),
+      detail: t('settings.password.switchUpdated'),
+      life: 2000,
+    })
+  } catch (e) {
+    const detail = formatErrorMessage(e)
+    toast.add({ severity: 'error', summary: t('common.toast.error'), detail, life: 3500 })
+    await loadAuthSettings()
+  } finally {
+    updatingSwitch.value = false
+  }
+}
 
 async function onUpdatePassword() {
   if (!oldPassword.value || !newPassword.value || !confirmPassword.value) {
@@ -82,6 +124,33 @@ async function confirmUpdatePassword() {
     :title="t('nav.sections.password')"
     :description="t('settings.password.description')"
   >
+    <div
+      v-if="authSettings"
+      class="mb-4 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/40 px-3.5 py-3"
+    >
+      <div class="flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="text-sm font-medium text-slate-800 dark:text-slate-100">
+            {{ t('settings.password.loginSwitchLabel') }}
+          </div>
+          <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            {{ t('settings.password.loginSwitchDesc') }}
+          </div>
+        </div>
+        <ToggleSwitch
+          :modelValue="authSettings.passwordLoginEnabled"
+          :disabled="updatingSwitch"
+          @update:modelValue="onTogglePasswordLogin"
+        />
+      </div>
+      <div
+        v-if="authSettings.passwordForcedByEnv"
+        class="mt-2.5 rounded-md bg-amber-50 dark:bg-amber-950/35 text-amber-700 dark:text-amber-300 text-xs px-2.5 py-1.5 ring-1 ring-amber-200 dark:ring-amber-900/60"
+      >
+        {{ t('settings.password.forcedByEnvHint') }}
+      </div>
+    </div>
+
     <InputText
       v-model="oldPassword"
       :type="'password'"
@@ -136,11 +205,7 @@ async function confirmUpdatePassword() {
           :label="t('common.action.cancel')"
           severity="secondary"
           text
-          @click="
-            () => {
-              showPasswordConfirmVisible = false
-            }
-          "
+          @click="showPasswordConfirmVisible = false"
         />
         <Button
           :label="t('common.action.confirm')"

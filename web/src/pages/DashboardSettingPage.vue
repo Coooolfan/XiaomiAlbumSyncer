@@ -21,6 +21,7 @@ const sectionComponents: Record<string, Component> = {
   accounts: defineAsyncComponent(() => import('@/components/settings/PassTokenCard.vue')),
   password: defineAsyncComponent(() => import('@/components/settings/PasswordCard.vue')),
   passkey: defineAsyncComponent(() => import('@/components/settings/PasskeyCard.vue')),
+  oidc: defineAsyncComponent(() => import('@/components/settings/OidcCard.vue')),
   mcp: defineAsyncComponent(() => import('@/components/settings/McpTokenCard.vue')),
   import: defineAsyncComponent(() => import('@/components/settings/ImportV2Card.vue')),
   about: defineAsyncComponent(() => import('@/components/settings/OpenSourceCard.vue')),
