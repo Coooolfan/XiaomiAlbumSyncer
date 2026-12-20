@@ -112,6 +112,18 @@ class MockXiaomiApiServer private constructor(
         return objectMapper.readTree(response.body())
     }
 
+    fun setOidcUser(body: Map<String, Any?>) {
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl/_control/v1/oidc/user"))
+            .timeout(Duration.ofSeconds(5))
+            .header("Content-Type", "application/json; charset=utf-8")
+            .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+            .build()
+        val response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        check(response.statusCode() == 200) {
+            "设置 mock OIDC 用户失败: ${response.statusCode()} ${response.body()}"
+        }
+    }
+
     private fun awaitReady(timeout: Duration = Duration.ofSeconds(10)) {
         val deadline = System.nanoTime() + timeout.toNanos()
         var lastError: Exception? = null

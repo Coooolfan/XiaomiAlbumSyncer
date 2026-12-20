@@ -36,6 +36,23 @@ class ApiClient(private val baseUrl: String) {
 
     fun get(path: String): Response = request("GET", path)
 
+    fun getAbsolute(url: String): Response {
+        val request = HttpRequest.newBuilder(URI.create(url))
+            .timeout(Duration.ofSeconds(35))
+            .GET()
+            .build()
+        val response = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .connectTimeout(Duration.ofSeconds(2))
+            .build()
+            .send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        return Response(response.statusCode(), response.body(), response.headers())
+    }
+
+    fun clearCookies() {
+        cookieManager.cookieStore.removeAll()
+    }
+
     fun post(path: String, body: Any? = null, headers: Map<String, String> = emptyMap()): Response =
         request("POST", path, body, headers)
 
