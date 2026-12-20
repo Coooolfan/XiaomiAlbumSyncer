@@ -4,6 +4,7 @@ import cn.dev33.satoken.stp.StpUtil
 import com.coooolfan.xiaomialbumsyncer.config.TaskScheduler
 import com.coooolfan.xiaomialbumsyncer.controller.LoginRequest
 import com.coooolfan.xiaomialbumsyncer.exception.AuthenticationException
+import com.coooolfan.xiaomialbumsyncer.exception.BadRequestException
 import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.model.dto.SystemConfigInit
 import com.coooolfan.xiaomialbumsyncer.model.dto.SystemConfigNotifyConfigUpdate
@@ -25,6 +26,11 @@ class SystemConfigService(
     // 避免一下循环依赖
     @Inject
     private lateinit var taskScheduler: TaskScheduler
+
+    @Inject($$"${solon.app.auth.force-allow-password-login:false}")
+    private var forceAllowPasswordLogin: Boolean = false
+
+    fun isForceAllowPasswordLogin(): Boolean = forceAllowPasswordLogin
 
     fun isInit(): Boolean {
         return sql.executeQuery(SystemConfig::class) {
@@ -50,22 +56,35 @@ class SystemConfigService(
                 passTokenExpiredBody = null
             )
             starNoticeDismissed = false
+            passwordLoginEnabled = true
+            passkeyLoginEnabled = true
+            oidcLoginEnabled = false
+            oidcConfig = OidcConfig()
         }, SaveMode.INSERT_ONLY).execute()
+    }
+
+    fun verifyPassword(password: String) {
+        if (!isInit()) throw IllegalStateException("System is not initialized")
+
+        val lng = sql.executeQuery(SystemConfig::class) {
+            where(table.id eq CONFIG_ID)
+            where(table.password eq hashPwd(password))
+            selectCount()
+        }[0]
+
+        if (lng != 1L) throw AuthenticationException("Auth failed")
     }
 
     fun login(login: LoginRequest) {
         if (!isInit()) throw IllegalStateException("System is not initialized")
 
-        val lng = sql.executeQuery(SystemConfig::class) {
-            where(table.id eq CONFIG_ID)
-            where(table.password eq hashPwd(login.password))
-            selectCount()
-        }[0]
+        val config = sql.findOneById(SystemConfig::class, CONFIG_ID)
+        if (!config.passwordLoginEnabled && !forceAllowPasswordLogin) {
+            throw BadRequestException("Password login is disabled")
+        }
 
-        if (lng != 1.toLong()) throw AuthenticationException("Auth failed")
-
+        verifyPassword(login.password)
         StpUtil.login(0)
-
     }
 
     fun updateConfig(update: SystemConfig) {

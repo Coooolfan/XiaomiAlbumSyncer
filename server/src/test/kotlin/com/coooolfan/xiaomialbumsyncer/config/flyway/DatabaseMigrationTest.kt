@@ -339,6 +339,52 @@ class DatabaseMigrationTest {
         assertEquals(0, flyway(url, target = "0.20.0").migrate().migrationsExecuted)
     }
 
+    @Test
+    fun addsOidcAuthColumnsAndTables(@TempDir tempDir: Path) {
+        val url = "jdbc:sqlite:${tempDir.resolve("oidc-auth.db").toAbsolutePath()}"
+        flyway(url, target = "0.21.0").migrate()
+        DriverManager.getConnection(url).use { connection ->
+            connection.createStatement().use {
+                it.executeUpdate(
+                    """
+                    INSERT INTO system_config (id, password, exif_tool_path, assets_date_map_time_zone, notify_config, star_notice_dismissed)
+                    VALUES (0, 'pwd-hash', 'exiftool', 'Asia/Shanghai', '{}', 0)
+                    """.trimIndent()
+                )
+            }
+        }
+
+        assertEquals(1, flyway(url, target = "0.23.0").migrate().migrationsExecuted)
+
+        DriverManager.getConnection(url).use { connection ->
+            val sysCols = connection.columnNames("system_config")
+            assertTrue("password_login_enabled" in sysCols)
+            assertTrue("passkey_login_enabled" in sysCols)
+            assertTrue("oidc_login_enabled" in sysCols)
+            assertTrue("oidc_config" in sysCols)
+
+            assertEquals(
+                setOf("id", "issuer", "subject", "name", "email", "username", "created_at", "last_used_at"),
+                connection.columnNames("oidc_binding"),
+            )
+            assertEquals(
+                setOf("id", "flow", "nonce", "code_verifier", "redirect_uri", "binding_name", "session_token_hash", "created_at", "expires_at"),
+                connection.columnNames("oidc_state"),
+            )
+
+            connection.createStatement().use { statement ->
+                statement.executeQuery(
+                    "SELECT password_login_enabled, passkey_login_enabled, oidc_login_enabled FROM system_config WHERE id = 0"
+                ).use { result ->
+                    assertTrue(result.next())
+                    assertTrue(result.getBoolean(1))
+                    assertTrue(result.getBoolean(2))
+                    assertFalse(result.getBoolean(3))
+                }
+            }
+        }
+    }
+
     private fun flyway(databaseUrl: String, target: String? = null): Flyway {
         val configuration = Flyway.configure()
             .dataSource(databaseUrl, null, null)

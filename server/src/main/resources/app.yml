@@ -22,6 +22,8 @@ solon:
     webauthn:
       rpId: ${WEBAUTHN_RP_ID:localhost}
       rpName: ${WEBAUTHN_RP_NAME:XiaomiAlbumSyncer}
+    auth:
+      force-allow-password-login: ${XAS_FORCE_ALLOW_PASSWORD_LOGIN:false}
   logging:
     appender:
       console:

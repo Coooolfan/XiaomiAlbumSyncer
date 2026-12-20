@@ -20,4 +20,12 @@ interface SystemConfig {
     val notifyConfig: NotifyConfig
 
     val starNoticeDismissed: Boolean
+
+    val passwordLoginEnabled: Boolean
+
+    val passkeyLoginEnabled: Boolean
+
+    val oidcLoginEnabled: Boolean
+
+    val oidcConfig: OidcConfig
 }
