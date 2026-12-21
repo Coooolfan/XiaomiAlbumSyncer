@@ -1444,6 +1444,9 @@
       ]
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.config.XiaomiApiProperties$Companion"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.config.flyway.AlbumDeduplicationCallback"
     },
     {
@@ -2430,6 +2433,9 @@
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.icloud.ICloudAccountService$withClient$lambda$1$$inlined$readValue$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.icloud.ICloudAccountService$withClient$lambda$2$$inlined$readValue$1"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.icloud.ICloudAccountService$withClient$lambda$3$$inlined$readValue$1"
@@ -5073,6 +5079,9 @@
       "type": "com.coooolfan.xiaomialbumsyncer.model.CrontabHistoryProps$END_TIME$1"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.CrontabHistoryProps$FAILED_DETAILS_COUNT$1"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.model.CrontabHistoryProps$FETCHED_ALL_ASSETS$1"
     },
     {
@@ -7148,6 +7157,9 @@
       ]
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.CrontabService$Companion"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.service.DebugService",
       "allDeclaredFields": true,
       "methods": [
@@ -7729,6 +7741,9 @@
       ]
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.utils.CrontabHistoryFailedDetailsCountResolverKt"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.utils.CrontabRunningResolver",
       "allDeclaredFields": true,
       "methods": [
@@ -7914,6 +7929,15 @@
       "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.AllItemsPage"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushAuth"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushClient"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushClient$Companion"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager",
       "methods": [
         {
@@ -7935,6 +7959,33 @@
           "parameterTypes": []
         }
       ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager$Companion"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager$init$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushProtocol"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushProtocol$CBindResponse"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushProtocol$ClientHeader"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushProtocol$Frame"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushProtocol$KickPayload"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushProtocol$PbField"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.PassTokenExpiredException"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.QrLoginManager",
@@ -8050,7 +8101,13 @@
       ]
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager$CachedPushAuth"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager$CachedToken"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager$Companion"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager$onPassTokenInvalid$1"
@@ -10760,6 +10817,14 @@
             "java.util.Map",
             "java.util.Map"
           ]
+        },
+        {
+          "name": "fromJson",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.util.Map",
+            "java.util.Map"
+          ]
         }
       ]
     },
@@ -10768,6 +10833,9 @@
       "fields": [
         {
           "name": "content"
+        },
+        {
+          "name": "isError"
         },
         {
           "name": "meta"
@@ -10794,6 +10862,16 @@
             "io.modelcontextprotocol.spec.McpSchema$ClientCapabilities$Sampling",
             "io.modelcontextprotocol.spec.McpSchema$ClientCapabilities$Elicitation"
           ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.Map",
+            "io.modelcontextprotocol.spec.McpSchema$ClientCapabilities$RootCapabilities",
+            "io.modelcontextprotocol.spec.McpSchema$ClientCapabilities$Sampling",
+            "io.modelcontextprotocol.spec.McpSchema$ClientCapabilities$Elicitation",
+            "java.util.Map"
+          ]
         }
       ]
     },
@@ -10816,11 +10894,20 @@
       "type": "io.modelcontextprotocol.spec.McpSchema$Content"
     },
     {
+      "type": "io.modelcontextprotocol.spec.McpSchema$Icon"
+    },
+    {
       "type": "io.modelcontextprotocol.spec.McpSchema$Identifier"
     },
     {
       "type": "io.modelcontextprotocol.spec.McpSchema$Implementation",
       "fields": [
+        {
+          "name": "description"
+        },
+        {
+          "name": "icons"
+        },
         {
           "name": "name"
         },
@@ -10829,6 +10916,9 @@
         },
         {
           "name": "version"
+        },
+        {
+          "name": "websiteUrl"
         }
       ],
       "methods": [
@@ -10839,6 +10929,17 @@
             "java.lang.String",
             "java.lang.String"
           ]
+        },
+        {
+          "name": "fromJson",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.util.List",
+            "java.lang.String"
+          ]
         }
       ]
     },
@@ -10847,6 +10948,15 @@
       "methods": [
         {
           "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "io.modelcontextprotocol.spec.McpSchema$ClientCapabilities",
+            "io.modelcontextprotocol.spec.McpSchema$Implementation",
+            "java.util.Map"
+          ]
+        },
+        {
+          "name": "fromJson",
           "parameterTypes": [
             "java.lang.String",
             "io.modelcontextprotocol.spec.McpSchema$ClientCapabilities",
@@ -10995,6 +11105,9 @@
           "name": "experimental"
         },
         {
+          "name": "extensions"
+        },
+        {
           "name": "logging"
         },
         {
@@ -11063,6 +11176,9 @@
         },
         {
           "name": "description"
+        },
+        {
+          "name": "icons"
         },
         {
           "name": "inputSchema"
@@ -11551,6 +11667,15 @@
     {
       "type": "java.util.Collections$SingletonMap",
       "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.Collections$UnmodifiableCollection"
+    },
+    {
+      "type": "java.util.Collections$UnmodifiableList"
+    },
+    {
+      "type": "java.util.Collections$UnmodifiableRandomAccessList"
     },
     {
       "type": "java.util.Comparator"
@@ -14413,6 +14538,9 @@
       "type": "org.flywaydb.core.internal.proprietaryStubs.GenerateCommandExtensionStub"
     },
     {
+      "type": "org.flywaydb.core.internal.proprietaryStubs.InitCommandExtensionStub"
+    },
+    {
       "type": "org.flywaydb.core.internal.proprietaryStubs.LicenseSupportStub"
     },
     {
@@ -14431,6 +14559,9 @@
     },
     {
       "type": "org.flywaydb.core.internal.proprietaryStubs.PrepareCommandExtensionStub"
+    },
+    {
+      "type": "org.flywaydb.core.internal.proprietaryStubs.RiskMetadataCommandExtensionStub"
     },
     {
       "type": "org.flywaydb.core.internal.proprietaryStubs.ShouldExecuteEvaluatorStub"
@@ -15027,6 +15158,15 @@
     },
     {
       "type": "org.noear.solon.extend.impl.ScopeLocalFactoryExt",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "org.noear.solon.i18n.integration.I18nPlugin",
       "methods": [
         {
           "name": "<init>",
@@ -15999,6 +16139,12 @@
       "type": "reactor.core.publisher.FluxCreate$SerializedFluxSink"
     },
     {
+      "type": "reactor.core.publisher.FluxFilterWhen$FilterWhenInner"
+    },
+    {
+      "type": "reactor.core.publisher.FluxFilterWhen$FluxFilterWhenSubscriber"
+    },
+    {
       "type": "reactor.core.publisher.FluxFlatMap$FlatMapInner"
     },
     {
@@ -16012,6 +16158,9 @@
     },
     {
       "type": "reactor.core.publisher.FluxOnErrorReturn$ReturnSubscriber"
+    },
+    {
+      "type": "reactor.core.publisher.FluxUsingWhen$UsingWhenSubscriber"
     },
     {
       "type": "reactor.core.publisher.LambdaMonoSubscriber"
@@ -16030,6 +16179,9 @@
     },
     {
       "type": "reactor.core.publisher.MonoSupplier$MonoSupplierSubscription"
+    },
+    {
+      "type": "reactor.core.publisher.Operators$BaseFluxToMonoOperator"
     },
     {
       "type": "reactor.core.publisher.Operators$MultiSubscriptionSubscriber"

@@ -84,7 +84,10 @@ class ICloudAccountService(
                 }
                 persist(account, client, state ?: mapper.readValue<ICloudCredentials>(account.credentials).state)
                 if (state != null && !verifying && alerted.add(accountId)) {
-                    runCatching { notifications.sendPassTokenExpired(account) }
+                    try {
+                        notifications.sendPassTokenExpired(account)
+                    } catch (_: Exception) {
+                    }
                 }
                 throw BadRequestException(e.message.orEmpty())
             }

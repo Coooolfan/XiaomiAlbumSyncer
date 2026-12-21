@@ -837,8 +837,7 @@ onMounted(() => {
                   {{ t('notify.preview.none') }}
                 </div>
                 <div v-for="[key, value] in previewHeaders" :key="key" class="font-mono">
-                  <span class="text-slate-500 dark:text-slate-400">{{ key }}</span
-                  >:
+                  <span class="text-slate-500 dark:text-slate-400">{{ key }}</span>:
                   <span class="text-slate-700 dark:text-slate-200">{{
                     value || t('common.status.empty')
                   }}</span>
