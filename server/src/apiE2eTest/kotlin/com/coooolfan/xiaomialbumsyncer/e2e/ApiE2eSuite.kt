@@ -676,6 +676,89 @@ class ApiE2eSuite {
             "清理历史后应重新从单相册 tag=0 回放",
         )
 
+        // 中途新勾选一个自定义大 ID 无基线相册（albumId=10001，allitems 返回字符串 groupId="10001"）：
+        // 仅对新相册走单相册 tag=0 回放，已建立基线的 Screenshots(2) 不重放，且与 Camera(1) 完全隔离
+        mock.mutate(
+            mapOf(
+                "operations" to listOf(
+                    mapOf(
+                        "op" to "createAlbum",
+                        "userId" to "mock-user",
+                        "album" to mapOf("albumId" to 10001, "name" to "WeChat"),
+                    ),
+                    mapOf(
+                        "op" to "addAssets",
+                        "userId" to "mock-user",
+                        "albumId" to 10001,
+                        "count" to 1,
+                        "template" to mapOf(
+                            "type" to "image",
+                            "fileName" to "wechat-init.jpg",
+                            "dateTaken" to 1714651250000L,
+                            "size" to 28,
+                            "sha1Mode" to "exact",
+                            "contentPattern" to "xiaomi-album-syncer-api-e2e\n",
+                        ),
+                    ),
+                )
+            )
+        )
+        val refreshedAlbums = api.json(api.get("/api/album/latest/$accountId").expect(200))
+        val wechatAlbumId = refreshedAlbums.first { it.path("remoteKey").asText() == "10001" }.path("id").asLong()
+
+        api.put(
+            "/api/crontab/$cursorCrontabId",
+            mapOf("albumIds" to listOf(screenshotsAlbumId, wechatAlbumId))
+        ).expect(200)
+        api.post("/api/crontab/$cursorCrontabId/executions").expect(200)
+        val fifthHistoryId = awaitCompletedHistory(api, cursorCrontabId, afterHistoryId = fourthHistoryId)
+        assertCompletedDetailCount(api, fifthHistoryId, 1)
+        assertEquals(listOf("0"), mock.allItemsTags(10001), "新勾选相册应走单相册 tag=0 回放")
+        assertEquals(listOf("0", "0", "4"), mock.allItemsTags(2), "已有基线相册不应重新单相册回放")
+
+        // 两相册交错新增资产（数字 groupId=2 与字符串 groupId="10001"）→ 通过 groupId=0 单流一次拉齐全部变更
+        val globalTagsBeforeMulti = mock.allItemsTags(0).size
+        mock.mutate(
+            mapOf(
+                "operations" to listOf(
+                    mapOf(
+                        "op" to "addAssets",
+                        "userId" to "mock-user",
+                        "albumId" to 10001,
+                        "count" to 1,
+                        "template" to mapOf(
+                            "type" to "image",
+                            "fileName" to "multi-wechat.jpg",
+                            "dateTaken" to 1714651300000L,
+                            "size" to 28,
+                            "sha1Mode" to "exact",
+                            "contentPattern" to "xiaomi-album-syncer-api-e2e\n",
+                        ),
+                    ),
+                    mapOf(
+                        "op" to "addAssets",
+                        "userId" to "mock-user",
+                        "albumId" to 2,
+                        "count" to 1,
+                        "template" to mapOf(
+                            "type" to "image",
+                            "fileName" to "multi-shot.jpg",
+                            "dateTaken" to 1714651301000L,
+                            "size" to 28,
+                            "sha1Mode" to "exact",
+                            "contentPattern" to "xiaomi-album-syncer-api-e2e\n",
+                        ),
+                    ),
+                )
+            )
+        )
+        api.post("/api/crontab/$cursorCrontabId/executions").expect(200)
+        val sixthHistoryId = awaitCompletedHistory(api, cursorCrontabId, afterHistoryId = fifthHistoryId)
+        assertCompletedDetailCount(api, sixthHistoryId, 2)
+        assertEquals(listOf("0"), mock.allItemsTags(10001), "多相册增量同步不应再回退单相册拉流")
+        assertEquals(listOf("0", "0", "4"), mock.allItemsTags(2), "多相册增量同步不应再回退单相册拉流")
+        assertTrue(mock.allItemsTags(0).size > globalTagsBeforeMulti, "多相册增量同步应通过 groupId=0 单流完成")
+
         assertEquals(0, mock.timelineCount(2), "位点模式不应请求相册 timeline")
         api.delete("/api/crontab/$cursorCrontabId").expect(200)
     }
@@ -750,7 +833,9 @@ class ApiE2eSuite {
         val baselineHistoryId = awaitCompletedHistory(api, pushCrontabId)
         mock.awaitRouteCountAtLeast("/_control/v1/notify", notifyBeforeBaseline + 1)
 
-        // 未勾选的 Camera(albumId=1) 产生变更：收到推送并经 allitems(groupId=0) 实时预检跳过，不依赖 album/full，也不新建历史
+        // 未勾选的 Camera(albumId=1) 连续两次产生变更：
+        // 1) 均经 allitems(groupId=0) 实时预检跳过，不依赖 album/full，也不新建历史/发通知；
+        // 2) 第二次预检起点 tag 应已推进（checkedWatermarks 生效，不重复扫描第一次未选变更）。
         val allItemsBeforeSkip = mock.routeCount("/gallery/allitems")
         val albumFullBeforeSkip = mock.routeCount("/gallery/album/full")
         val notifyBeforeSkip = mock.stats().path("notifications").asLong()
@@ -764,7 +849,7 @@ class ApiE2eSuite {
                         "count" to 1,
                         "template" to mapOf(
                             "type" to "image",
-                            "fileName" to "push-unselected.jpg",
+                            "fileName" to "push-unselected-1.jpg",
                             "dateTaken" to 1714737600000L,
                             "size" to 28,
                             "sha1Mode" to "exact",
@@ -776,6 +861,33 @@ class ApiE2eSuite {
         )
         mock.awaitRouteCountAtLeast("/gallery/allitems", allItemsBeforeSkip + 1)
         Thread.sleep(300)
+        val firstSkipTag = mock.allItemsTags(0).last().toLong()
+
+        val allItemsBeforeSecondSkip = mock.routeCount("/gallery/allitems")
+        mock.mutate(
+            mapOf(
+                "operations" to listOf(
+                    mapOf(
+                        "op" to "addAssets",
+                        "userId" to "mock-user",
+                        "albumId" to 1,
+                        "count" to 1,
+                        "template" to mapOf(
+                            "type" to "image",
+                            "fileName" to "push-unselected-2.jpg",
+                            "dateTaken" to 1714737601000L,
+                            "size" to 28,
+                            "sha1Mode" to "exact",
+                            "contentPattern" to "xiaomi-album-syncer-api-e2e\n",
+                        ),
+                    )
+                )
+            )
+        )
+        mock.awaitRouteCountAtLeast("/gallery/allitems", allItemsBeforeSecondSkip + 1)
+        Thread.sleep(300)
+        val secondSkipTag = mock.allItemsTags(0).last().toLong()
+        assertTrue(secondSkipTag > firstSkipTag, "连续未选相册预检应推进起点位点: first=$firstSkipTag, second=$secondSkipTag")
         assertEquals(albumFullBeforeSkip, mock.routeCount("/gallery/album/full"), "MiPush 预检不应依赖滞后的 album/full")
         val historiesAfterSkip = api.json(
             api.get("/api/crontab/$pushCrontabId/histories?pageIndex=0&pageSize=10").expect(200)
@@ -828,7 +940,7 @@ class ApiE2eSuite {
         // 删除任务后，MiPush 长连接应自动释放
         api.delete("/api/crontab/$pushCrontabId").expect(200)
         mock.awaitPushActiveConnections(0)
-        // 清理测试中新增到 Camera 的资产，避免影响后续测试断言
+        // 清理测试中新增到 Camera 的 2 张资产，避免影响后续测试断言
         val cameraState = mock.mutate(
             mapOf(
                 "operations" to listOf(
@@ -836,13 +948,13 @@ class ApiE2eSuite {
                         "op" to "deleteAssets",
                         "userId" to "mock-user",
                         "albumId" to 1,
-                        "count" to 1,
+                        "count" to 2,
                         "selection" to "newest",
                     )
                 )
             )
         )
-        assertEquals(1, cameraState.path("affectedIds").size())
+        assertEquals(2, cameraState.path("affectedIds").size())
         assertTrue(cameraAlbumId > 0)
     }
 

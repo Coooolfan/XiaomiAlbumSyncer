@@ -284,7 +284,12 @@ func (s *Server) allItems(w http.ResponseWriter, r *http.Request) {
 	for _, change := range page {
 		row := galleryAssetJSON(change.Asset)
 		row["status"] = change.Status
-		row["groupId"] = change.AlbumID
+		// 贴近真实小米云：系统相册（<=1000）返回数字，自定义用户相册返回字符串
+		if change.AlbumID > 1000 {
+			row["groupId"] = strconv.FormatInt(change.AlbumID, 10)
+		} else {
+			row["groupId"] = change.AlbumID
+		}
 		row["tag"] = strconv.FormatInt(change.Tag, 10)
 		content = append(content, row)
 	}

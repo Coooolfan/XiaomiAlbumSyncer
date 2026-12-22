@@ -6914,6 +6914,12 @@
       ]
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$refreshAlbumsByGlobalStream$page$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$refreshAlbumsByGlobalStream$page$1$1$1"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$refreshAssetsByDiffTimeline$4"
     },
     {
@@ -6924,6 +6930,18 @@
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$refreshAssetsBySyncTag$3$1$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$refreshAssetsBySyncTag$4"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$refreshAssetsBySyncTag$4$1$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$refreshAssetsBySyncTag$5"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$refreshAssetsBySyncTag$5$1$1"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$refreshAssetsFull$1"
@@ -7929,6 +7947,9 @@
       "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.AllItemsPage"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.GlobalAllItemsPage"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushAuth"
     },
     {
@@ -7961,7 +7982,16 @@
       ]
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager$CheckedWatermark"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager$Companion"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager$GlobalScanResult"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager$PendingPrecheck"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager$init$1"

@@ -134,8 +134,10 @@ class XiaoMiApi(private val tokenManager: TokenManager) {
     }
 
     /**
-     * 获取相册级水位快照（/gallery/album/full），用于位点同步模式的变更预检。
-     * 每次返回全量相册快照，无分页。
+     * 获取相册摘要快照（/gallery/album/full）。
+     *
+     * 注意：小米云端该接口存在明显的异步缓存延迟（实测可达数十分钟至数小时），
+     * 仅用于尽力刷新相册资产总数（totalImageCount），切勿作为位点同步或云端推送触发的门禁。
      */
     fun fetchAlbumSyncSnapshot(accountId: Long): List<AlbumSyncInfo> {
         val responseTree = getJson(accountId, apiProperties.url("gallery/album/full?ts=${System.currentTimeMillis()}"))
@@ -199,34 +201,7 @@ class XiaoMiApi(private val tokenManager: TokenManager) {
         responseTree.throwIfBizError()
 
         val data = responseTree.at("/data")
-        val content = data.get("content") ?: throw IllegalStateException("allitems 响应缺少 data.content")
-        val latestTagByGroupId = LinkedHashMap<String, Long?>()
-        val assets = mutableListOf<Asset>()
-
-        for (node in content) {
-            // 系统相册返回 JSON 数字，用户相册返回 JSON 字符串，统一按文本读取
-            val groupId = node.get("groupId")?.asText()?.takeIf { it.isNotBlank() } ?: continue
-            val itemTag = node.get("tag")?.asText()?.toLongOrNull()
-            if (!latestTagByGroupId.containsKey(groupId)) {
-                latestTagByGroupId[groupId] = itemTag
-            } else {
-                val prev = latestTagByGroupId[groupId]
-                latestTagByGroupId[groupId] = if (prev != null && itemTag != null) maxOf(prev, itemTag) else null
-            }
-
-            val album = albumsByRemoteKey[groupId] ?: continue
-            val status = node.get("status")?.asText()
-            if (status == null || status == "custom") {
-                assets.add(parseJsonNode(node, album))
-            }
-        }
-
-        return GlobalAllItemsPage(
-            syncTag = data.requiredText("syncTag"),
-            lastPage = data.path("lastPage").asBoolean(true),
-            latestTagByGroupId = latestTagByGroupId,
-            assets = assets,
-        )
+        return parseGlobalAllItemsData(data, albumsByRemoteKey)
     }
 
     fun downloadAsset(accountId: Long, asset: Asset, targetPath: Path): Boolean {
@@ -305,40 +280,77 @@ class XiaoMiApi(private val tokenManager: TokenManager) {
         }
     }
 
-    private fun parseJsonNode(jsonNode: JsonNode, album: Album): Asset {
-        return when (album.isAudioAlbum()) {
-            false -> {
-                val fullFileName = jsonNode.get("fileName").asText()
+    private fun parseJsonNode(jsonNode: JsonNode, album: Album): Asset =
+        parseXiaomiAssetNode(jsonNode, album)
+}
 
-                Asset {
-                    remoteKey = jsonNode.get("id").asLong().toString()
-                    recordingType = null
-                    fileName = fullFileName
-                    type = AssetType.valueOf(jsonNode.get("type").asText().uppercase())
-                    dateTaken = Instant.ofEpochMilli(jsonNode.get("dateTaken").asLong())
-                    albumId = album.id
-                    checksum = jsonNode.get("sha1").asText()
-                    mimeType = jsonNode.get("mimeType").asText()
-                    title = jsonNode.get("title")?.asText() ?: fullFileName.substringBeforeLast('.')
-                    size = jsonNode.get("size")?.asLong() ?: 0L
-                }
+internal fun parseGlobalAllItemsData(
+    data: JsonNode,
+    albumsByRemoteKey: Map<String, Album>,
+): GlobalAllItemsPage {
+    val content = data.get("content") ?: throw IllegalStateException("allitems 响应缺少 data.content")
+    val latestTagByGroupId = LinkedHashMap<String, Long?>()
+    val assets = mutableListOf<Asset>()
+
+    for (node in content) {
+        // 系统相册返回 JSON 数字，用户相册返回 JSON 字符串，统一按文本读取
+        val groupId = node.get("groupId")?.asText()?.takeIf { it.isNotBlank() } ?: continue
+        val itemTag = node.get("tag")?.asText()?.toLongOrNull()
+        if (!latestTagByGroupId.containsKey(groupId)) {
+            latestTagByGroupId[groupId] = itemTag
+        } else {
+            val prev = latestTagByGroupId[groupId]
+            latestTagByGroupId[groupId] = if (prev != null && itemTag != null) maxOf(prev, itemTag) else null
+        }
+
+        val album = albumsByRemoteKey[groupId] ?: continue
+        val status = node.get("status")?.asText()
+        if (status == null || status == "custom") {
+            assets.add(parseXiaomiAssetNode(node, album))
+        }
+    }
+
+    return GlobalAllItemsPage(
+        syncTag = data.requiredText("syncTag"),
+        lastPage = data.path("lastPage").asBoolean(true),
+        latestTagByGroupId = latestTagByGroupId,
+        assets = assets,
+    )
+}
+
+internal fun parseXiaomiAssetNode(jsonNode: JsonNode, album: Album): Asset {
+    return when (album.isAudioAlbum()) {
+        false -> {
+            val fullFileName = jsonNode.get("fileName").asText()
+
+            Asset {
+                remoteKey = jsonNode.get("id").asLong().toString()
+                recordingType = null
+                fileName = fullFileName
+                type = AssetType.valueOf(jsonNode.get("type").asText().uppercase())
+                dateTaken = Instant.ofEpochMilli(jsonNode.get("dateTaken").asLong())
+                albumId = album.id
+                checksum = jsonNode.get("sha1").asText()
+                mimeType = jsonNode.get("mimeType").asText()
+                title = jsonNode.get("title")?.asText() ?: fullFileName.substringBeforeLast('.')
+                size = jsonNode.get("size")?.asLong() ?: 0L
             }
+        }
 
-            true -> {
-                val name = jsonNode.get("name").asText()
-                val recordingName = parseXiaomiRecordingName(name)
-                Asset {
-                    remoteKey = jsonNode.get("id").asLong().toString()
-                    this.fileName = recordingName.fileName
-                    this.type = AssetType.AUDIO
-                    this.recordingType = recordingName.recordingType
-                    this.dateTaken = Instant.ofEpochMilli(jsonNode.get("create_time").asLong())
-                    this.albumId = album.id
-                    this.checksum = jsonNode.get("sha1").asText()
-                    this.mimeType = Files.probeContentType(Path(recordingName.fileName)) ?: "application/octet-stream"
-                    this.title = recordingName.fileName.substringBeforeLast(".")
-                    this.size = jsonNode.get("size").asLong()
-                }
+        true -> {
+            val name = jsonNode.get("name").asText()
+            val recordingName = parseXiaomiRecordingName(name)
+            Asset {
+                remoteKey = jsonNode.get("id").asLong().toString()
+                this.fileName = recordingName.fileName
+                this.type = AssetType.AUDIO
+                this.recordingType = recordingName.recordingType
+                this.dateTaken = Instant.ofEpochMilli(jsonNode.get("create_time").asLong())
+                this.albumId = album.id
+                this.checksum = jsonNode.get("sha1").asText()
+                this.mimeType = Files.probeContentType(Path(recordingName.fileName)) ?: "application/octet-stream"
+                this.title = recordingName.fileName.substringBeforeLast(".")
+                this.size = jsonNode.get("size").asLong()
             }
         }
     }
@@ -348,24 +360,7 @@ data class AlbumSyncInfo(
     val albumId: Long,
     val incrementalTag: String,
     val totalImageCount: Long,
-) {
-    /**
-     * 判断远端相册水位是否领先于本地续拉位点。
-     *
-     * 小米 `/gallery/allitems` 返回的 `syncTag` 为全局下一位点（可能大于未变动相册各自的 `incrementalTag`），
-     * 因此双方均为整数时按 `remote > local` 判定；非整数或本地无基线时退化为不等判定。
-     */
-    fun hasChangesSince(localCursor: String?): Boolean {
-        if (localCursor == null) return true
-        val remoteTag = incrementalTag.toLongOrNull()
-        val localTag = localCursor.toLongOrNull()
-        return if (remoteTag != null && localTag != null) {
-            remoteTag > localTag
-        } else {
-            localCursor != incrementalTag
-        }
-    }
-}
+)
 
 data class AllItemsPage(
     val syncTag: String,
