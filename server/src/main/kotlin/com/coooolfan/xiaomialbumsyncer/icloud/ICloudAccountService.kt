@@ -3,7 +3,7 @@ package com.coooolfan.xiaomialbumsyncer.icloud
 import com.coooolfan.xiaomialbumsyncer.config.ICloudApiProperties
 import com.coooolfan.xiaomialbumsyncer.exception.BadRequestException
 import com.coooolfan.xiaomialbumsyncer.model.*
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.coooolfan.xiaomialbumsyncer.utils.kotlinObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.babyfish.jimmer.sql.kt.KSqlClient
@@ -17,7 +17,7 @@ class ICloudAccountService(
     private val notifications: com.coooolfan.xiaomialbumsyncer.service.NotifyService,
     private val icloudApi: ICloudApiProperties,
 ) {
-    private val mapper = jacksonObjectMapper()
+    private val mapper = kotlinObjectMapper
     private val alerted = ConcurrentHashMap.newKeySet<Long>()
     private val clients = ConcurrentHashMap<Long, ICloudClient>()
 

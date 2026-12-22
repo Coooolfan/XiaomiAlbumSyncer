@@ -4,8 +4,8 @@ import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.service.SystemConfigService.Companion.CONFIG_ID
 import com.coooolfan.xiaomialbumsyncer.utils.client
 import com.coooolfan.xiaomialbumsyncer.utils.executeWithRetry
+import com.coooolfan.xiaomialbumsyncer.utils.kotlinObjectMapper
 import com.coooolfan.xiaomialbumsyncer.utils.throwIfNotSuccess
-import com.fasterxml.jackson.databind.ObjectMapper
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.babyfish.jimmer.sql.kt.KSqlClient
@@ -25,14 +25,7 @@ class NotifyService(private val sql: KSqlClient) {
     private val tokenRegex = Regex("""\$\{([^}]+)}""")
 
     fun send(crontab: Crontab, success: Int, total: Int) {
-        val notifyConfig = sql.findOneById(SystemConfig::class, CONFIG_ID).notifyConfig
-        val url = notifyConfig.url.trim()
-
-        if (url.isEmpty()) {
-            log.warn("通知 URL 未配置, 将跳过通知发送")
-            return
-        }
-
+        val (notifyConfig, url) = loadConfiguredNotify() ?: return
         val renderedBody = renderTemplate(
             notifyConfig.body, mapOf(
                 "crontab.name" to crontab.name,
@@ -41,20 +34,12 @@ class NotifyService(private val sql: KSqlClient) {
                 "total" to total.toString()
             )
         )
-
         sendRequest(url, renderedBody, notifyConfig.headers, "crontabId=${crontab.id}, success=$success/$total")
     }
 
     fun sendDailySummary() {
-        val notifyConfig = sql.findOneById(SystemConfig::class, CONFIG_ID).notifyConfig
-        val url = notifyConfig.url.trim()
+        val (notifyConfig, url) = loadConfiguredNotify() ?: return
         val template = notifyConfig.dailySummaryBody?.trim()
-
-        if (url.isEmpty()) {
-            log.warn("通知 URL 未配置, 将跳过通知发送")
-            return
-        }
-
         if (template.isNullOrEmpty()) {
             log.info("日报通知未配置，跳过")
             return
@@ -97,15 +82,8 @@ class NotifyService(private val sql: KSqlClient) {
     }
 
     fun sendPassTokenExpired(account: ProviderAccount) {
-        val notifyConfig = sql.findOneById(SystemConfig::class, CONFIG_ID).notifyConfig
-        val url = notifyConfig.url.trim()
+        val (notifyConfig, url) = loadConfiguredNotify() ?: return
         val template = notifyConfig.passTokenExpiredBody?.trim()
-
-        if (url.isEmpty()) {
-            log.warn("通知 URL 未配置, 将跳过通知发送")
-            return
-        }
-
         if (template.isNullOrEmpty()) {
             log.info("PassToken 失效通知未配置，跳过")
             return
@@ -120,6 +98,16 @@ class NotifyService(private val sql: KSqlClient) {
         )
 
         sendRequest(url, renderedBody, notifyConfig.headers, "passToken-expired accountId=${account.id}")
+    }
+
+    private fun loadConfiguredNotify(): Pair<NotifyConfig, String>? {
+        val notifyConfig = sql.findOneById(SystemConfig::class, CONFIG_ID).notifyConfig
+        val url = notifyConfig.url.trim()
+        if (url.isEmpty()) {
+            log.warn("通知 URL 未配置, 将跳过通知发送")
+            return null
+        }
+        return notifyConfig to url
     }
 
     private fun buildSummaryText(
@@ -174,7 +162,7 @@ class NotifyService(private val sql: KSqlClient) {
     }
 
     private fun jsonEscapeValue(value: String): String {
-        val quoted = ObjectMapper().writeValueAsString(value)
+        val quoted = kotlinObjectMapper.writeValueAsString(value)
         return quoted.substring(1, quoted.length - 1)
     }
 

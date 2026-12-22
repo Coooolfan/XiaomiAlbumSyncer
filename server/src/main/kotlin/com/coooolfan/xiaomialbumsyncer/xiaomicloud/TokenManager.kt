@@ -44,48 +44,22 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
 
     private val log = org.slf4j.LoggerFactory.getLogger(TokenManager::class.java)
 
-    private val tokenCache = ConcurrentHashMap<Long, CachedToken>()
-    private val pushAuthCache = ConcurrentHashMap<Long, CachedPushAuth>()
+    private val tokenCache = ConcurrentHashMap<Long, CachedEntry<Pair<String, String>>>()
+    private val pushAuthCache = ConcurrentHashMap<Long, CachedEntry<MiPushAuth>>()
 
     // passToken 失效告警为一次性事件，避免每次定时任务失败都重复推送
     private val passTokenAlerted = ConcurrentHashMap.newKeySet<Long>()
 
-    data class CachedToken(
-        val serviceToken: String,
-        val userId: String,
-        val lastFreshenTime: Instant
-    )
-
-    private data class CachedPushAuth(
-        val auth: MiPushAuth,
+    private data class CachedEntry<T>(
+        val value: T,
         val lastFreshenTime: Instant,
     )
 
-    fun getAuthPair(accountId: Long): Pair<String, String> {
-        val cached = tokenCache[accountId]
-        if (cached != null && !needRefresh(cached.lastFreshenTime)) {
-            return cached.userId to cached.serviceToken
-        }
-
-        synchronized(this) {
-            // 双重检查
-            val cachedAgain = tokenCache[accountId]
-            if (cachedAgain != null && !needRefresh(cachedAgain.lastFreshenTime)) {
-                return cachedAgain.userId to cachedAgain.serviceToken
-            }
-
+    fun getAuthPair(accountId: Long): Pair<String, String> =
+        getOrRefresh(tokenCache, accountId) { account ->
             log.info("账号 {} 的 Service token 已过期或不存在，重新获取中...", accountId)
-
-            val account = sql.findById(ProviderAccount::class, accountId)
-                ?: throw IllegalStateException("Account not found: $accountId")
-
-            val serviceToken = genServiceToken(account)
-            passTokenAlerted.remove(accountId)
-            tokenCache[accountId] = CachedToken(serviceToken, account.userId, Instant.now())
-
-            return account.userId to serviceToken
+            account.userId to genServiceToken(account)
         }
-    }
 
     fun invalidateToken(accountId: Long) {
         tokenCache.remove(accountId)
@@ -98,29 +72,28 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
      * 获取 MiPush 长连接所需的 micloud 会话凭据（serviceToken + ssecurity + 稳定 deviceId）。
      * 复用账号已保存的 userId 与 passToken，通过 Passport serviceLogin(sid=micloud) 换取。
      */
-    fun getMiPushAuth(accountId: Long, forceRefresh: Boolean = false): MiPushAuth {
-        if (!forceRefresh) {
-            val cached = pushAuthCache[accountId]
-            if (cached != null && !needRefresh(cached.lastFreshenTime)) {
-                return cached.auth
-            }
-        }
+    fun getMiPushAuth(accountId: Long, forceRefresh: Boolean = false): MiPushAuth =
+        getOrRefresh(pushAuthCache, accountId, forceRefresh, ::genMiPushAuth)
 
+    private inline fun <T> getOrRefresh(
+        cache: ConcurrentHashMap<Long, CachedEntry<T>>,
+        accountId: Long,
+        forceRefresh: Boolean = false,
+        load: (ProviderAccount) -> T,
+    ): T {
+        if (!forceRefresh) {
+            cache[accountId]?.takeIf { !needRefresh(it.lastFreshenTime) }?.let { return it.value }
+        }
         synchronized(this) {
             if (!forceRefresh) {
-                val cachedAgain = pushAuthCache[accountId]
-                if (cachedAgain != null && !needRefresh(cachedAgain.lastFreshenTime)) {
-                    return cachedAgain.auth
-                }
+                cache[accountId]?.takeIf { !needRefresh(it.lastFreshenTime) }?.let { return it.value }
             }
-
             val account = sql.findById(ProviderAccount::class, accountId)
                 ?: throw IllegalStateException("Account not found: $accountId")
-
-            val auth = genMiPushAuth(account)
+            val value = load(account)
             passTokenAlerted.remove(accountId)
-            pushAuthCache[accountId] = CachedPushAuth(auth, Instant.now())
-            return auth
+            cache[accountId] = CachedEntry(value, Instant.now())
+            return value
         }
     }
 

@@ -1,11 +1,15 @@
 import { ref, type Ref } from 'vue'
+import { api } from '@/ApiInstance'
 import { i18n } from '@/i18n'
-import { useActionDialog } from '@/composables/useActionDialog'
 import type { CrontabDto } from '@/__generated/model/dto'
 import type { CrontabCreateInput, CrontabUpdateInput } from '@/__generated/model/static'
 import { buildSubmitConfig, type LocalCronForm } from '@/utils/crontabForm'
+import { formatErrorMessage } from '@/utils/error'
 
 type Crontab = CrontabDto['CrontabController/DEFAULT_CRONTAB']
+
+export type CronActionKind =
+  'delete' | 'execute' | 'executeExif' | 'executeRewriteFs' | 'clearHistory'
 
 type ToastLike = {
   add: (options: { severity: string; summary: string; detail?: string; life?: number }) => void
@@ -15,10 +19,6 @@ type CrontabsStore = {
   createCrontab: (body: CrontabCreateInput) => Promise<unknown>
   updateCrontab: (crontabId: number, body: CrontabUpdateInput) => Promise<unknown>
   deleteCrontab: (crontabId: number) => Promise<void>
-  executeCrontab: (crontabId: number) => Promise<unknown>
-  executeCrontabExifTime: (crontabId: number) => Promise<unknown>
-  executeCrontabRewriteFileSystemTime: (crontabId: number) => Promise<unknown>
-  clearCrontabHistory: (crontabId: number) => Promise<unknown>
 }
 
 type UseCronActionsOptions = {
@@ -30,6 +30,16 @@ type UseCronActionsOptions = {
   editingId: Ref<number | null>
   showCronDialog: Ref<boolean>
   validateCronForm: () => boolean
+}
+
+type ActionConfig = {
+  run: (crontabId: number) => Promise<unknown>
+  successKey: string
+  successLife: number
+  errorKey: string
+  errorLife: number
+  includeErrorDetail: boolean
+  logLabel: string
 }
 
 export function useCronActions(options: UseCronActionsOptions) {
@@ -46,31 +56,63 @@ export function useCronActions(options: UseCronActionsOptions) {
 
   const saving = ref(false)
   const updatingRow = ref<number | null>(null)
+  const activeAction = ref<{ kind: CronActionKind; id: number } | null>(null)
+  const actionLoading = ref(false)
 
-  const deleteDialog = useActionDialog()
-  const executeDialog = useActionDialog()
-  const executeExifDialog = useActionDialog()
-  const executeRewriteFsDialog = useActionDialog()
-  const clearHistoryDialog = useActionDialog()
-
-  function requestDelete(row: Crontab) {
-    deleteDialog.open(row.id)
+  const actionConfigs: Record<CronActionKind, ActionConfig> = {
+    delete: {
+      run: (crontabId) => crontabsStore.deleteCrontab(crontabId),
+      successKey: 'schedule.toast.deleted',
+      successLife: 1500,
+      errorKey: 'schedule.toast.deleteFailed',
+      errorLife: 1800,
+      includeErrorDetail: false,
+      logLabel: '删除计划任务失败',
+    },
+    execute: {
+      run: (crontabId) => api.crontabController.executeCrontab({ crontabId }),
+      successKey: 'schedule.toast.triggered',
+      successLife: 2000,
+      errorKey: 'schedule.toast.triggerFailed',
+      errorLife: 2200,
+      includeErrorDetail: true,
+      logLabel: '立即执行触发失败',
+    },
+    executeExif: {
+      run: (crontabId) => api.crontabController.executeCrontabExifTime({ crontabId }),
+      successKey: 'schedule.toast.exifTriggered',
+      successLife: 2000,
+      errorKey: 'schedule.toast.triggerFailed',
+      errorLife: 2200,
+      includeErrorDetail: true,
+      logLabel: '立即执行 EXIF 填充失败',
+    },
+    executeRewriteFs: {
+      run: (crontabId) => api.crontabController.executeCrontabRewriteFileSystemTime({ crontabId }),
+      successKey: 'schedule.toast.fsRewriteTriggered',
+      successLife: 2000,
+      errorKey: 'schedule.toast.triggerFailed',
+      errorLife: 2200,
+      includeErrorDetail: true,
+      logLabel: '立即执行文件系统时间重写失败',
+    },
+    clearHistory: {
+      run: (crontabId) => api.crontabController.clearCrontabHistory({ crontabId }),
+      successKey: 'schedule.toast.historyCleared',
+      successLife: 1800,
+      errorKey: 'schedule.toast.clearFailed',
+      errorLife: 2200,
+      includeErrorDetail: true,
+      logLabel: '清理任务历史失败',
+    },
   }
 
-  function requestExecute(row: Crontab) {
-    executeDialog.open(row.id)
+  function requestAction(kind: CronActionKind, row: Crontab) {
+    activeAction.value = { kind, id: row.id }
   }
 
-  function requestExecuteExif(row: Crontab) {
-    executeExifDialog.open(row.id)
-  }
-
-  function requestExecuteRewriteFs(row: Crontab) {
-    executeRewriteFsDialog.open(row.id)
-  }
-
-  function requestClearHistory(row: Crontab) {
-    clearHistoryDialog.open(row.id)
+  function closeAction() {
+    activeAction.value = null
   }
 
   async function submitCron() {
@@ -138,149 +180,42 @@ export function useCronActions(options: UseCronActionsOptions) {
     }
   }
 
-  async function confirmDelete() {
-    if (deleteDialog.targetId.value === null) return
-    deleteDialog.loading.value = true
+  async function confirmAction() {
+    if (!activeAction.value) return
+    const { kind, id } = activeAction.value
+    const cfg = actionConfigs[kind]
+    actionLoading.value = true
     try {
-      await crontabsStore.deleteCrontab(deleteDialog.targetId.value)
+      await cfg.run(id)
       toast.add({
         severity: 'success',
-        summary: i18n.global.t('schedule.toast.deleted'),
-        life: 1500,
+        summary: i18n.global.t(cfg.successKey),
+        life: cfg.successLife,
       })
-      deleteDialog.close()
+      closeAction()
       await fetchCrontabs()
     } catch (err) {
-      console.error('删除计划任务失败', err)
+      console.error(cfg.logLabel, err)
       toast.add({
         severity: 'error',
-        summary: i18n.global.t('schedule.toast.deleteFailed'),
-        life: 1800,
+        summary: i18n.global.t(cfg.errorKey),
+        detail: cfg.includeErrorDetail ? formatErrorMessage(err) : undefined,
+        life: cfg.errorLife,
       })
     } finally {
-      deleteDialog.loading.value = false
-    }
-  }
-
-  async function confirmExecute() {
-    if (executeDialog.targetId.value === null) return
-    executeDialog.loading.value = true
-    try {
-      await crontabsStore.executeCrontab(executeDialog.targetId.value)
-      toast.add({
-        severity: 'success',
-        summary: i18n.global.t('schedule.toast.triggered'),
-        life: 2000,
-      })
-      executeDialog.close()
-      await fetchCrontabs()
-    } catch (err) {
-      console.error('立即执行触发失败', err)
-      toast.add({
-        severity: 'error',
-        summary: i18n.global.t('schedule.toast.triggerFailed'),
-        detail: err instanceof Error ? err.message : String(err),
-        life: 2200,
-      })
-    } finally {
-      executeDialog.loading.value = false
-    }
-  }
-
-  async function confirmExecuteExif() {
-    if (executeExifDialog.targetId.value === null) return
-    executeExifDialog.loading.value = true
-    try {
-      await crontabsStore.executeCrontabExifTime(executeExifDialog.targetId.value)
-      toast.add({
-        severity: 'success',
-        summary: i18n.global.t('schedule.toast.exifTriggered'),
-        life: 2000,
-      })
-      executeExifDialog.close()
-      await fetchCrontabs()
-    } catch (err) {
-      console.error('立即执行 EXIF 填充失败', err)
-      toast.add({
-        severity: 'error',
-        summary: i18n.global.t('schedule.toast.triggerFailed'),
-        detail: err instanceof Error ? err.message : String(err),
-        life: 2200,
-      })
-    } finally {
-      executeExifDialog.loading.value = false
-    }
-  }
-
-  async function confirmExecuteRewriteFs() {
-    if (executeRewriteFsDialog.targetId.value === null) return
-    executeRewriteFsDialog.loading.value = true
-    try {
-      await crontabsStore.executeCrontabRewriteFileSystemTime(executeRewriteFsDialog.targetId.value)
-      toast.add({
-        severity: 'success',
-        summary: i18n.global.t('schedule.toast.fsRewriteTriggered'),
-        life: 2000,
-      })
-      executeRewriteFsDialog.close()
-      await fetchCrontabs()
-    } catch (err) {
-      console.error('立即执行文件系统时间重写失败', err)
-      toast.add({
-        severity: 'error',
-        summary: i18n.global.t('schedule.toast.triggerFailed'),
-        detail: err instanceof Error ? err.message : String(err),
-        life: 2200,
-      })
-    } finally {
-      executeRewriteFsDialog.loading.value = false
-    }
-  }
-
-  async function confirmClearHistory() {
-    if (clearHistoryDialog.targetId.value === null) return
-    clearHistoryDialog.loading.value = true
-    try {
-      await crontabsStore.clearCrontabHistory(clearHistoryDialog.targetId.value)
-      toast.add({
-        severity: 'success',
-        summary: i18n.global.t('schedule.toast.historyCleared'),
-        life: 1800,
-      })
-      clearHistoryDialog.close()
-      await fetchCrontabs()
-    } catch (err) {
-      console.error('清理任务历史失败', err)
-      toast.add({
-        severity: 'error',
-        summary: i18n.global.t('schedule.toast.clearFailed'),
-        detail: err instanceof Error ? err.message : String(err),
-        life: 2200,
-      })
-    } finally {
-      clearHistoryDialog.loading.value = false
+      actionLoading.value = false
     }
   }
 
   return {
     saving,
     updatingRow,
-    deleteDialog,
-    executeDialog,
-    executeExifDialog,
-    executeRewriteFsDialog,
-    clearHistoryDialog,
-    requestDelete,
-    requestExecute,
-    requestExecuteExif,
-    requestExecuteRewriteFs,
-    requestClearHistory,
+    activeAction,
+    actionLoading,
+    requestAction,
+    closeAction,
     submitCron,
     toggleEnabled,
-    confirmDelete,
-    confirmExecute,
-    confirmExecuteExif,
-    confirmExecuteRewriteFs,
-    confirmClearHistory,
+    confirmAction,
   }
 }

@@ -16,14 +16,12 @@ class OpenApiController(private val properties: JimmerProperties) {
         val metadata = Metadata().create(
             false,
             groups,
-            properties.client.getUriPrefix()
+            properties.uriPrefix
         )
 
         val generator: OpenApiGenerator =
-            object : OpenApiGenerator(metadata, properties.client.getOpenapi().getProperties()) {
-                override fun errorHttpStatus(): Int {
-                    return properties.errTanslater.getHttpStatus()
-                }
+            object : OpenApiGenerator(metadata, properties.openApiProperties) {
+                override fun errorHttpStatus(): Int = properties.errorHttpStatus
             }
         ctx.contentType("application/yml")
         // 创建临时文件

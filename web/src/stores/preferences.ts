@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { ref, watch, type Ref } from 'vue'
 import { detectLocale, type AppLocale } from '@/i18n'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
@@ -34,11 +34,8 @@ export const usePreferencesStore = defineStore('preferences', () => {
 
     try {
       const heatSaved = window.localStorage.getItem(HEAT_KEY)
-      if (heatSaved === null) {
-        optimizeHeatmap.value = true
-      } else {
-        optimizeHeatmap.value = !(heatSaved === '0' || heatSaved === 'false')
-      }
+      optimizeHeatmap.value =
+        heatSaved === null ? true : !(heatSaved === '0' || heatSaved === 'false')
     } catch {}
 
     try {
@@ -51,63 +48,28 @@ export const usePreferencesStore = defineStore('preferences', () => {
     loaded.value = true
   }
 
-  function setThemeMode(mode: ThemeMode) {
-    themeMode.value = mode
+  function watchPersist<T>(source: Ref<T>, key: string, serialize: (val: T) => string = String) {
+    watch(
+      source,
+      (val) => {
+        if (!loaded.value || !hasStorage()) return
+        try {
+          window.localStorage.setItem(key, serialize(val))
+        } catch {}
+      },
+      { immediate: false },
+    )
   }
 
-  function setOptimizeHeatmap(value: boolean) {
-    optimizeHeatmap.value = value
-  }
-
-  function setLocale(value: AppLocale) {
-    locale.value = value
-  }
-
-  if (!loaded.value) {
-    loadFromStorage()
-  }
-
-  watch(
-    themeMode,
-    (val) => {
-      if (!loaded.value || !hasStorage()) return
-      try {
-        window.localStorage.setItem(THEME_KEY, val)
-      } catch {}
-    },
-    { immediate: false },
-  )
-
-  watch(
-    optimizeHeatmap,
-    (val) => {
-      if (!loaded.value || !hasStorage()) return
-      try {
-        window.localStorage.setItem(HEAT_KEY, val ? '1' : '0')
-      } catch {}
-    },
-    { immediate: false },
-  )
-
-  watch(
-    locale,
-    (val) => {
-      if (!loaded.value || !hasStorage()) return
-      try {
-        window.localStorage.setItem(LOCALE_KEY, val)
-      } catch {}
-    },
-    { immediate: false },
-  )
+  loadFromStorage()
+  watchPersist(themeMode, THEME_KEY)
+  watchPersist(optimizeHeatmap, HEAT_KEY, (val) => (val ? '1' : '0'))
+  watchPersist(locale, LOCALE_KEY)
 
   return {
     themeMode,
     optimizeHeatmap,
     locale,
     loaded,
-    loadFromStorage,
-    setThemeMode,
-    setOptimizeHeatmap,
-    setLocale,
   }
 })

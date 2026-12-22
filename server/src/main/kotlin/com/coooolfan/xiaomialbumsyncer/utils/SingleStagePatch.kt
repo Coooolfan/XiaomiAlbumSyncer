@@ -18,47 +18,49 @@ class SingleStagePatch {
         systemConfig: SystemConfig,
         timeZone: TimeZone
     ) {
-
-        log.info("开始填充下载文件的 EXIF 时间，共 ${assetPathMap.size} 个文件需要处理")
-
-        var i = 0
-        val step = maxOf(assetPathMap.size / 10, 1)
-        for (it in assetPathMap) {
-            if ((i + 1) % step == 0)
-                log.info("正在尝试填充第 ${i + 1} 个文件的 Exif 数据，总进度：${(i + 1).percentOf(assetPathMap.size)}")
-
-            try {
-                rewriteExifTime(
-                    it.key, it.value,
-                    ExifRewriteConfig(Path(systemConfig.exifToolPath), timeZone)
-                )
-            } catch (e: Exception) {
-                log.error("修改文件 EXIF 时间失败，跳过此文件，Asset ID: ${it.key.id}")
-                e.printStackTrace()
-            }
-            i++
+        val config = ExifRewriteConfig(Path(systemConfig.exifToolPath), timeZone)
+        forEachAsset(
+            assetPathMap = assetPathMap,
+            startLabel = "填充下载文件的 EXIF 时间",
+            progressLabel = "填充第 %d 个文件的 Exif 数据",
+            errorMessage = { asset, _ -> "修改文件 EXIF 时间失败，跳过此文件，Asset ID: ${asset.id}" },
+        ) { asset, path ->
+            rewriteExifTime(asset, path, config)
         }
     }
 
     fun rewriteFileSystemTime(assetPathMap: Map<Asset, Path>) {
-        log.info("开始重写下载文件的文件系统时间，共 ${assetPathMap.size} 个文件需要处理")
+        forEachAsset(
+            assetPathMap = assetPathMap,
+            startLabel = "重写下载文件的文件系统时间",
+            progressLabel = "重写第 %d 个文件的文件系统时间",
+            errorMessage = { asset, path ->
+                "修改文件系统时间未能正确返回，此操作的结果不可知，Asset ID: ${asset.id}，Asset Path: $path"
+            },
+        ) { asset, path ->
+            rewriteFSTime(path, asset.dateTaken)
+        }
+    }
 
-        var i = 0
+    private fun forEachAsset(
+        assetPathMap: Map<Asset, Path>,
+        startLabel: String,
+        progressLabel: String,
+        errorMessage: (Asset, Path) -> String,
+        action: (Asset, Path) -> Unit,
+    ) {
+        log.info("开始{}，共 {} 个文件需要处理", startLabel, assetPathMap.size)
         val step = maxOf(assetPathMap.size / 10, 1)
-        for (it in assetPathMap) {
-            if ((i + 1) % step == 0)
-                log.info("正在尝试重写第 ${i + 1} 个文件的文件系统时间，总进度：${(i + 1).percentOf(assetPathMap.size)}")
-
+        assetPathMap.entries.forEachIndexed { i, (asset, path) ->
+            if ((i + 1) % step == 0) {
+                log.info("正在尝试{}，总进度：{}", progressLabel.format(i + 1), (i + 1).percentOf(assetPathMap.size))
+            }
             try {
-                rewriteFSTime(
-                    it.value,
-                    it.key.dateTaken
-                )
+                action(asset, path)
             } catch (e: Exception) {
-                log.error("修改文件系统时间未能正确返回，此操作的结果不可知，Asset ID: ${it.key.id}，Asset Path: ${it.value}")
+                log.error(errorMessage(asset, path))
                 e.printStackTrace()
             }
-            i++
         }
     }
 

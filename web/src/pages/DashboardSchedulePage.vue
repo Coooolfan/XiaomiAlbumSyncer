@@ -23,6 +23,7 @@ import { useHeatmapTimeline } from '@/composables/useHeatmapTimeline'
 import { useCronForm } from '@/composables/useCronForm'
 import { useCronActions } from '@/composables/useCronActions'
 import { RECORDING_ALBUM_REMOTE_KEY } from '@/utils/album'
+import { formatErrorMessage } from '@/utils/error'
 import { api } from '@/ApiInstance'
 import type { CrontabDto, CrontabHistoryDetailDto } from '@/__generated/model/dto'
 
@@ -144,23 +145,13 @@ async function fetchCrontabs() {
 const {
   saving,
   updatingRow,
-  deleteDialog,
-  executeDialog,
-  executeExifDialog,
-  executeRewriteFsDialog,
-  clearHistoryDialog,
-  requestDelete,
-  requestExecute,
-  requestExecuteExif,
-  requestExecuteRewriteFs,
-  requestClearHistory,
+  activeAction,
+  actionLoading,
+  requestAction,
+  closeAction,
   submitCron,
   toggleEnabled,
-  confirmDelete,
-  confirmExecute,
-  confirmExecuteExif,
-  confirmExecuteRewriteFs,
-  confirmClearHistory,
+  confirmAction,
 } = useCronActions({
   crontabsStore,
   toast,
@@ -172,21 +163,7 @@ const {
   validateCronForm,
 })
 
-const { visible: showDeleteVisible, loading: deleting } = deleteDialog
-const { visible: showExecuteVisible, loading: executing } = executeDialog
-const { visible: showExecuteExifVisible, loading: executingExif } = executeExifDialog
-const { visible: showExecuteRewriteFsVisible, loading: executingRewriteFs } = executeRewriteFsDialog
-const { visible: showClearHistoryVisible, loading: clearingHistory } = clearHistoryDialog
-
 const showHistoryDetailsDialog = ref(false)
-const anyExecDialogVisible = computed(
-  () =>
-    showDeleteVisible.value ||
-    showExecuteVisible.value ||
-    showExecuteExifVisible.value ||
-    showExecuteRewriteFsVisible.value ||
-    showClearHistoryVisible.value,
-)
 const selectedHistory = ref<CrontabHistory | null>(null)
 const selectedHistoryRunning = ref(false)
 const historyDetailRows = ref<ReadonlyArray<CrontabHistoryDetail>>([])
@@ -195,20 +172,6 @@ const historyDetailsPageSize = ref(10)
 const historyDetailsTotalRowCount = ref(0)
 const historyDetailsLoading = ref(false)
 const historyDetailsError = ref<string | null>(null)
-
-function getErrorMessage(error: unknown) {
-  if (error instanceof Error) return error.message
-  if (typeof error === 'string') return error
-  if (error && typeof error === 'object' && 'message' in error) {
-    const message = (error as { message?: unknown }).message
-    if (typeof message === 'string' && message.trim()) return message
-  }
-  try {
-    return JSON.stringify(error)
-  } catch {
-    return t('schedule.details.loadError')
-  }
-}
 
 async function loadHistoryDetails() {
   const historyId = selectedHistory.value?.id
@@ -232,7 +195,7 @@ async function loadHistoryDetails() {
   } catch (error) {
     historyDetailRows.value = []
     historyDetailsTotalRowCount.value = 0
-    historyDetailsError.value = getErrorMessage(error)
+    historyDetailsError.value = formatErrorMessage(error, t('schedule.details.loadError'))
   } finally {
     historyDetailsLoading.value = false
   }
@@ -365,12 +328,12 @@ watch(showHistoryDetailsDialog, (visible) => {
         @refresh="fetchCrontabs"
         @create="openCreateCron"
         @edit="openEditCron"
-        @delete="requestDelete"
+        @delete="(row) => requestAction('delete', row)"
         @toggle="toggleEnabled"
-        @execute="requestExecute"
-        @execute-exif="requestExecuteExif"
-        @execute-rewrite-fs-time="requestExecuteRewriteFs"
-        @clear-history="requestClearHistory"
+        @execute="(row) => requestAction('execute', row)"
+        @execute-exif="(row) => requestAction('executeExif', row)"
+        @execute-rewrite-fs-time="(row) => requestAction('executeRewriteFs', row)"
+        @clear-history="(row) => requestAction('clearHistory', row)"
         @view-history-details="openHistoryDetails"
       />
     </div>
@@ -401,27 +364,11 @@ watch(showHistoryDetailsDialog, (visible) => {
     />
 
     <ExecutionDialogs
-      v-if="anyExecDialogVisible"
-      v-model:delete-visible="showDeleteVisible"
-      v-model:execute-visible="showExecuteVisible"
-      v-model:execute-exif-visible="showExecuteExifVisible"
-      v-model:execute-rewrite-fs-visible="showExecuteRewriteFsVisible"
-      v-model:clear-history-visible="showClearHistoryVisible"
-      :deleting="deleting"
-      :executing="executing"
-      :executing-exif="executingExif"
-      :executing-rewrite-fs="executingRewriteFs"
-      :clearing-history="clearingHistory"
-      @close-delete="deleteDialog.close()"
-      @close-execute="executeDialog.close()"
-      @close-execute-exif="executeExifDialog.close()"
-      @close-execute-rewrite-fs="executeRewriteFsDialog.close()"
-      @close-clear-history="clearHistoryDialog.close()"
-      @confirm-delete="confirmDelete"
-      @confirm-execute="confirmExecute"
-      @confirm-execute-exif="confirmExecuteExif"
-      @confirm-execute-rewrite-fs="confirmExecuteRewriteFs"
-      @confirm-clear-history="confirmClearHistory"
+      v-if="activeAction"
+      :kind="activeAction.kind"
+      :loading="actionLoading"
+      @close="closeAction"
+      @confirm="confirmAction"
     />
 
     <CrontabHistoryDetailsDialog

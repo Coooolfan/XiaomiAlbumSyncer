@@ -10,6 +10,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/ApiInstance'
 import { displayTargetPath } from '@/utils/crontabForm'
+import { formatErrorMessage } from '@/utils/error'
 import { resolveHistoryRunStatus } from '@/utils/historyStatus'
 
 const { t, locale } = useI18n()
@@ -321,7 +322,7 @@ async function fetchStats() {
     lastFetchTime.value = Date.now()
   } catch (e: unknown) {
     console.debug('Failed to fetch stats', e)
-    const msg = e instanceof Error ? e.message : String(e)
+    const msg = formatErrorMessage(e)
     if (msg.includes('没有正在运行')) {
       stopPolling()
       emit('refresh')

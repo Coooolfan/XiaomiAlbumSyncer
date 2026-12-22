@@ -12,6 +12,7 @@ import { useConfirm } from 'primevue/useconfirm'
 import { api } from '@/ApiInstance'
 import { isWebAuthnSupported, registerPasskey } from '@/utils/passkey'
 import type { PasskeyCredentialInfo } from '@/utils/passkey'
+import { formatErrorMessage } from '@/utils/error'
 
 const { t, locale } = useI18n()
 const toast = useToast()
@@ -47,7 +48,7 @@ async function loadCredentials() {
   try {
     credentials.value = (await api.passkeyController.listCredentials()) as PasskeyCredentialInfo[]
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e)
+    const detail = formatErrorMessage(e)
     toast.add({ severity: 'error', summary: t('common.toast.fetchFailed'), detail, life: 3000 })
   } finally {
     loading.value = false
@@ -104,7 +105,7 @@ async function doRegister() {
     await loadCredentials()
   } catch (e) {
     console.error('Register passkey error:', e)
-    const msg = e instanceof Error ? e.message : String(e)
+    const msg = formatErrorMessage(e)
     if (msg.includes('Auth failed')) {
       toast.add({
         severity: 'error',
@@ -164,7 +165,7 @@ async function doRename() {
     showRenameDialog.value = false
     await loadCredentials()
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e)
+    const detail = formatErrorMessage(e)
     toast.add({
       severity: 'error',
       summary: t('tokens.passkey.updateFailed'),
@@ -200,7 +201,7 @@ async function doDelete(credentialId: string) {
     })
     await loadCredentials()
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e)
+    const detail = formatErrorMessage(e)
     toast.add({
       severity: 'error',
       summary: t('tokens.passkey.deleteFailed'),

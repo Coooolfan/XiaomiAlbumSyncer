@@ -7,25 +7,24 @@ const routes: RouteRecordRaw[] = [
     path: '/',
     name: 'auth',
     component: () => import('../pages/AuthPage.vue'),
-    meta: { guestOnly: true, titleKey: 'meta.title.auth' },
+    meta: { titleKey: 'meta.title.auth' },
   },
   {
     path: '/dashboard',
     component: () => import('../layout/DashboardLayout.vue'),
-    meta: { requiresAuth: true },
     children: [
       { path: '', name: 'dashboard', redirect: { name: 'dashboard-setting' } },
       {
         path: 'setting',
         name: 'dashboard-setting',
         component: () => import('../pages/DashboardSettingPage.vue'),
-        meta: { requiresAuth: true, titleKey: 'meta.title.settings' },
+        meta: { titleKey: 'meta.title.settings' },
       },
       {
         path: 'schedule',
         name: 'dashboard-schedule',
         component: () => import('../pages/DashboardSchedulePage.vue'),
-        meta: { requiresAuth: true, titleKey: 'meta.title.schedule' },
+        meta: { titleKey: 'meta.title.schedule' },
       },
     ],
   },

@@ -7,8 +7,6 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
-import java.util.Base64
 import java.util.zip.Adler32
 
 /**
@@ -186,8 +184,7 @@ internal object MiPushProtocol {
             append("token=").append(serviceToken).append('&')
             append(ssecurity)
         }
-        val digest = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray(StandardCharsets.UTF_8))
-        return Base64.getEncoder().encodeToString(digest)
+        return TokenManager.sha1Base64(raw)
     }
 
     fun encodeCBindPayload(

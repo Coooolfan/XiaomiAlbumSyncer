@@ -62,37 +62,12 @@ class PasskeyService(
         // 1. 校验密码
         systemConfigService.login(LoginRequest(password))
 
-        // 2. 清理过期挑战
+        // 2. 清理过期挑战并生成保存新挑战
         cleanExpiredChallenges()
+        val (sessionId, challenge) = createAndSaveChallenge("registration")
 
-        // 3. 生成挑战
-        val challengeBytes = ByteArray(32)
-        secureRandom.nextBytes(challengeBytes)
-        val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(challengeBytes)
-
-        // 4. 生成会话 ID
-        val sessionId = UUID.randomUUID().toString()
-
-        // 5. 保存挑战
-        val now = System.currentTimeMillis()
-        sql.saveCommand(WebAuthnChallenge {
-            id = sessionId
-            this.challenge = challenge
-            type = "registration"
-            createdAt = now
-            expiresAt = now + CHALLENGE_TIMEOUT_MS
-        }, SaveMode.INSERT_ONLY).execute()
-
-        // 6. 获取已有凭据 ID（用于排除）
-        val existingCredentials = sql.executeQuery(PasskeyCredential::class) {
-            select(table)
-        }.map { cred ->
-            CredentialDescriptor(
-                type = "public-key",
-                id = cred.id,
-                transports = cred.transports?.let { Solon.context().objectMapper.readValue<List<String>>(it) }
-            )
-        }
+        // 3. 获取已有凭据 ID（用于排除）
+        val existingCredentials = loadCredentialDescriptors()
 
         return PasskeyRegisterStartResponse(
             sessionId = sessionId,
@@ -116,17 +91,7 @@ class PasskeyService(
 
     fun finishRegistration(request: PasskeyRegisterFinishRequest): PasskeyCredentialInfo {
         // 1. 获取并校验挑战
-        val challengeRecord = sql.findById(WebAuthnChallenge::class, request.sessionId)
-            ?: throw IllegalStateException("Session expired or invalid")
-
-        if (challengeRecord.expiresAt < System.currentTimeMillis()) {
-            sql.deleteById(WebAuthnChallenge::class, request.sessionId)
-            throw IllegalStateException("Session expired")
-        }
-
-        if (challengeRecord.type != "registration") {
-            throw IllegalStateException("Session type mismatch")
-        }
+        val challengeRecord = verifyChallenge(request.sessionId, "registration")
 
         // 2. 解析证明响应
         val clientDataJSON = Base64.getUrlDecoder().decode(request.response.clientDataJSON)
@@ -139,16 +104,8 @@ class PasskeyService(
             request.clientExtensionResults?.keys?.toSet() ?: emptySet()
         )
 
-        val origin = resolveOrigin()
-
-        val serverProperty = ServerProperty.builder()
-            .origin(origin)
-            .rpId(rpId)
-            .challenge(DefaultChallenge(Base64.getUrlDecoder().decode(challengeRecord.challenge)))
-            .build()
-
         val registrationParameters = RegistrationParameters(
-            serverProperty,
+            buildServerProperty(challengeRecord.challenge),
             supportedPubKeyCredParams,
             true,
             true
@@ -196,36 +153,14 @@ class PasskeyService(
         cleanExpiredChallenges()
 
         // 2. 获取全部已注册凭据
-        val credentials = sql.executeQuery(PasskeyCredential::class) {
-            select(table)
-        }.map { cred ->
-            CredentialDescriptor(
-                type = "public-key",
-                id = cred.id,
-                transports = cred.transports?.let { Solon.context().objectMapper.readValue<List<String>>(it) }
-            )
-        }
+        val credentials = loadCredentialDescriptors()
 
         if (credentials.isEmpty()) {
             throw IllegalStateException("No Passkey registered")
         }
 
-        // 3. 生成挑战
-        val challengeBytes = ByteArray(32)
-        secureRandom.nextBytes(challengeBytes)
-        val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(challengeBytes)
-
-        // 4. 生成会话 ID 并保存
-        val sessionId = UUID.randomUUID().toString()
-        val now = System.currentTimeMillis()
-
-        sql.saveCommand(WebAuthnChallenge {
-            id = sessionId
-            this.challenge = challenge
-            type = "authentication"
-            createdAt = now
-            expiresAt = now + CHALLENGE_TIMEOUT_MS
-        }, SaveMode.INSERT_ONLY).execute()
+        // 3. 生成挑战与会话 ID 并保存
+        val (sessionId, challenge) = createAndSaveChallenge("authentication")
 
         return PasskeyAuthStartResponse(
             sessionId = sessionId,
@@ -239,17 +174,7 @@ class PasskeyService(
 
     fun finishAuthentication(request: PasskeyAuthFinishRequest) {
         // 1. 获取并校验挑战
-        val challengeRecord = sql.findById(WebAuthnChallenge::class, request.sessionId)
-            ?: throw IllegalStateException("Session expired or invalid")
-
-        if (challengeRecord.expiresAt < System.currentTimeMillis()) {
-            sql.deleteById(WebAuthnChallenge::class, request.sessionId)
-            throw IllegalStateException("Session expired")
-        }
-
-        if (challengeRecord.type != "authentication") {
-            throw IllegalStateException("Session type mismatch")
-        }
+        val challengeRecord = verifyChallenge(request.sessionId, "authentication")
 
         // 2. 查找凭据
         val credential = sql.findById(PasskeyCredential::class, request.id)
@@ -271,17 +196,9 @@ class PasskeyService(
             signature
         )
 
-        val origin = resolveOrigin()
-
-        val serverProperty = ServerProperty.builder()
-            .origin(origin)
-            .rpId(rpId)
-            .challenge(DefaultChallenge(Base64.getUrlDecoder().decode(challengeRecord.challenge)))
-            .build()
-
         // 基于存储数据重建验证器
         val attestedCredentialData = attestedCredentialDataConverter.convert(credential.publicKeyCose)
-        val transports = credential.transports?.let { Solon.context().objectMapper.readValue<List<String>>(it) }
+        val transports = decodeTransports(credential.transports)
             ?.map { AuthenticatorTransport.create(it) }
             ?.toSet()
 
@@ -299,7 +216,7 @@ class PasskeyService(
         )
 
         val authenticationParameters = AuthenticationParameters(
-            serverProperty,
+            buildServerProperty(challengeRecord.challenge),
             credentialRecord,
             listOf(credentialId),
             true,
@@ -332,7 +249,7 @@ class PasskeyService(
                 name = cred.name,
                 createdAt = cred.createdAt,
                 lastUsedAt = cred.lastUsedAt,
-                transports = cred.transports?.let { Solon.context().objectMapper.readValue<List<String>>(it) }
+                transports = decodeTransports(cred.transports)
             )
         }
     }
@@ -351,6 +268,54 @@ class PasskeyService(
     fun hasPasskeys(): Boolean {
         return sql.executeQuery(PasskeyCredential::class) { selectCount() }[0] > 0
     }
+
+    private fun createAndSaveChallenge(type: String): Pair<String, String> {
+        val challengeBytes = ByteArray(32)
+        secureRandom.nextBytes(challengeBytes)
+        val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(challengeBytes)
+        val sessionId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        sql.saveCommand(WebAuthnChallenge {
+            id = sessionId
+            this.challenge = challenge
+            this.type = type
+            createdAt = now
+            expiresAt = now + CHALLENGE_TIMEOUT_MS
+        }, SaveMode.INSERT_ONLY).execute()
+        return sessionId to challenge
+    }
+
+    private fun verifyChallenge(sessionId: String, expectedType: String): WebAuthnChallenge {
+        val challengeRecord = sql.findById(WebAuthnChallenge::class, sessionId)
+            ?: throw IllegalStateException("Session expired or invalid")
+        if (challengeRecord.expiresAt < System.currentTimeMillis()) {
+            sql.deleteById(WebAuthnChallenge::class, sessionId)
+            throw IllegalStateException("Session expired")
+        }
+        if (challengeRecord.type != expectedType) {
+            throw IllegalStateException("Session type mismatch")
+        }
+        return challengeRecord
+    }
+
+    private fun loadCredentialDescriptors(): List<CredentialDescriptor> =
+        sql.executeQuery(PasskeyCredential::class) { select(table) }.map { cred ->
+            CredentialDescriptor(
+                type = "public-key",
+                id = cred.id,
+                transports = decodeTransports(cred.transports)
+            )
+        }
+
+    private fun decodeTransports(transports: String?): List<String>? =
+        transports?.let { Solon.context().objectMapper.readValue<List<String>>(it) }
+
+    private fun buildServerProperty(challenge: String): ServerProperty =
+        ServerProperty.builder()
+            .origin(resolveOrigin())
+            .rpId(rpId)
+            .challenge(DefaultChallenge(Base64.getUrlDecoder().decode(challenge)))
+            .build()
 
     private fun cleanExpiredChallenges() {
         val now = System.currentTimeMillis()

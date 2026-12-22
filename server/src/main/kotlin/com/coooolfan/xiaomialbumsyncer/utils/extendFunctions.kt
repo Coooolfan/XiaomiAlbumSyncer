@@ -3,10 +3,13 @@ package com.coooolfan.xiaomialbumsyncer.utils
 import com.coooolfan.xiaomialbumsyncer.model.Album
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.noear.solon.core.AppContext
 import java.text.DecimalFormat
 import java.time.ZoneId
 import java.util.*
+
+internal val kotlinObjectMapper: ObjectMapper = jacksonObjectMapper()
 
 fun Int.percentOf(total: Int): String {
     if (total == 0) return "0%"

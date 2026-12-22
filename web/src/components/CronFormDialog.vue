@@ -155,8 +155,7 @@ watch(formErrors, (errors) => {
 
 // 仅切换路径输入的提示和帮助内容，提交时由 targetPath 本身是否含插值决定
 const useExpressionPath = ref(false)
-const showExpressionHelp = ref(false)
-const showCronHelp = ref(false)
+const activeHelp = ref<'cron' | 'expression' | null>(null)
 
 const cronInputMode = ref<'visual' | 'raw'>('visual')
 const cronInputModeOptions = computed(() => [
@@ -164,29 +163,36 @@ const cronInputModeOptions = computed(() => [
   { label: t('cronform.builder.modeRaw'), value: 'raw' },
 ])
 function onCronInputModeChange(mode: 'visual' | 'raw') {
-  if (mode === 'raw') openCronHelp()
-  else showCronHelp.value = false
+  activeHelp.value = mode === 'raw' ? 'cron' : activeHelp.value === 'cron' ? null : activeHelp.value
 }
 
-function toggleCronHelp() {
-  showCronHelp.value = !showCronHelp.value
-  if (showCronHelp.value) showExpressionHelp.value = false
+function toggleHelp(kind: 'cron' | 'expression') {
+  activeHelp.value = activeHelp.value === kind ? null : kind
 }
 
-function toggleExpressionHelp() {
-  showExpressionHelp.value = !showExpressionHelp.value
-  if (showExpressionHelp.value) showCronHelp.value = false
+function openHelp(kind: 'cron' | 'expression') {
+  activeHelp.value = kind
 }
 
-function openCronHelp() {
-  showCronHelp.value = true
-  showExpressionHelp.value = false
-}
+const downloadToggles = ['downloadImages', 'downloadVideos', 'downloadAudios'] as const
 
-function openExpressionHelp() {
-  showExpressionHelp.value = true
-  showCronHelp.value = false
-}
+const advancedToggles = computed(
+  () =>
+    [
+      'rewriteExifTime',
+      'skipExistingFile',
+      'rewriteFileSystemTime',
+      ...(isICloud.value ? (['checkSha1'] as const) : []),
+    ] as const,
+)
+
+const concurrencyFields = [
+  { key: 'fetchFromDbSize', max: 20, showConcurrencyError: true },
+  { key: 'downloaders', max: 50 },
+  { key: 'fileTimeWorkers', max: 50 },
+  { key: 'verifiers', max: 50 },
+  { key: 'exifProcessors', max: 50 },
+] as const
 
 function closeDialog() {
   visibleProxy.value = false
@@ -202,8 +208,7 @@ watch(
       cronInputMode.value = parseCron(form.value.config.expression) ? 'visual' : 'raw'
       return
     }
-    showExpressionHelp.value = false
-    showCronHelp.value = false
+    activeHelp.value = null
   },
 )
 </script>
@@ -212,10 +217,7 @@ watch(
   <Dialog
     v-model:visible="visibleProxy"
     modal
-    :class="[
-      'transition-all duration-300',
-      showExpressionHelp || showCronHelp ? 'w-full sm:w-250' : 'w-full sm:w-130',
-    ]"
+    :class="['transition-all duration-300', activeHelp ? 'w-full sm:w-250' : 'w-full sm:w-130']"
   >
     <template #header>
       <div class="flex items-center gap-3 min-w-0">
@@ -328,17 +330,13 @@ watch(
             </div>
 
             <div class="grid grid-cols-3 gap-4">
-              <div class="flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300">
-                <Checkbox v-model="form.config.downloadImages" binary />
-                <span>{{ t('cronform.toggle.downloadImages') }}</span>
-              </div>
-              <div class="flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300">
-                <Checkbox v-model="form.config.downloadVideos" binary />
-                <span>{{ t('cronform.toggle.downloadVideos') }}</span>
-              </div>
-              <div class="flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300">
-                <Checkbox v-model="form.config.downloadAudios" binary />
-                <span>{{ t('cronform.toggle.downloadAudios') }}</span>
+              <div
+                v-for="field in downloadToggles"
+                :key="field"
+                class="flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300"
+              >
+                <Checkbox v-model="form.config[field]" binary />
+                <span>{{ t(`cronform.toggle.${field}`) }}</span>
               </div>
             </div>
 
@@ -417,7 +415,7 @@ watch(
                       severity="secondary"
                       size="small"
                       class="w-6! h-6!"
-                      @click="toggleCronHelp"
+                      @click="toggleHelp('cron')"
                     />
                   </div>
                 </div>
@@ -430,7 +428,7 @@ watch(
                     v-model="form.config.expression"
                     placeholder="0 0 23 * * ?"
                     class="w-full"
-                    @focus="openCronHelp"
+                    @focus="openHelp('cron')"
                   />
                   <div class="text-[13px] text-slate-500 dark:text-slate-400">
                     {{ t('cronform.field.expressionHint') }}<br />{{
@@ -496,7 +494,7 @@ watch(
                     rounded
                     size="small"
                     class="w-6! h-6!"
-                    @click="toggleExpressionHelp"
+                    @click="toggleHelp('expression')"
                   />
                   <span class="text-[13px] text-slate-500 dark:text-slate-400">{{
                     t('cronform.field.useExpressionPath')
@@ -506,7 +504,9 @@ watch(
                     binary
                     @update:model-value="
                       (checked: boolean) =>
-                        checked ? openExpressionHelp() : (showExpressionHelp = false)
+                        checked
+                          ? openHelp('expression')
+                          : activeHelp === 'expression' && (activeHelp = null)
                     "
                   />
                 </div>
@@ -517,7 +517,7 @@ watch(
                   useExpressionPath ? '/app/download/${album}/${fileName}' : '/app/download'
                 "
                 class="w-full"
-                @focus="useExpressionPath && openExpressionHelp()"
+                @focus="useExpressionPath && openHelp('expression')"
               />
               <div v-if="formErrors.targetPath" class="text-[13px] text-red-600">
                 {{ formErrors.targetPath }}
@@ -550,48 +550,15 @@ watch(
 
             <Panel :header="t('cronform.advanced.title')" toggleable collapsed>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div class="space-y-1">
+                <div v-for="field in advancedToggles" :key="field" class="space-y-1">
                   <div
                     class="flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300"
                   >
-                    <ToggleSwitch v-model="form.config.rewriteExifTime" />
-                    <span>{{ t('cronform.advanced.rewriteExifTime') }}</span>
+                    <ToggleSwitch v-model="form.config[field]" />
+                    <span>{{ t(`cronform.advanced.${field}`) }}</span>
                   </div>
                   <div class="text-[13px] text-slate-500 dark:text-slate-400">
-                    {{ t('cronform.advanced.rewriteExifTimeHint') }}
-                  </div>
-                </div>
-                <div class="space-y-1">
-                  <div
-                    class="flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300"
-                  >
-                    <ToggleSwitch v-model="form.config.skipExistingFile" />
-                    <span>{{ t('cronform.advanced.skipExistingFile') }}</span>
-                  </div>
-                  <div class="text-[13px] text-slate-500 dark:text-slate-400">
-                    {{ t('cronform.advanced.skipExistingFileHint') }}
-                  </div>
-                </div>
-                <div class="space-y-1">
-                  <div
-                    class="flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300"
-                  >
-                    <ToggleSwitch v-model="form.config.rewriteFileSystemTime" />
-                    <span>{{ t('cronform.advanced.rewriteFileSystemTime') }}</span>
-                  </div>
-                  <div class="text-[13px] text-slate-500 dark:text-slate-400">
-                    {{ t('cronform.advanced.rewriteFileSystemTimeHint') }}
-                  </div>
-                </div>
-                <div v-if="isICloud" class="space-y-1">
-                  <div
-                    class="flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300"
-                  >
-                    <ToggleSwitch v-model="form.config.checkSha1" />
-                    <span>{{ t('cronform.advanced.checkSha1') }}</span>
-                  </div>
-                  <div class="text-[13px] text-slate-500 dark:text-slate-400">
-                    {{ t('cronform.advanced.checkSha1Hint') }}
+                    {{ t(`cronform.advanced.${field}Hint`) }}
                   </div>
                 </div>
               </div>
@@ -618,15 +585,15 @@ watch(
                 </div>
 
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                  <div class="space-y-2">
+                  <div v-for="field in concurrencyFields" :key="field.key" class="space-y-2">
                     <label
                       class="block text-[13px] font-medium text-slate-500 dark:text-slate-400"
-                      >{{ t('cronform.concurrency.fetchFromDbSize') }}</label
+                      >{{ t(`cronform.concurrency.${field.key}`) }}</label
                     >
                     <InputNumber
-                      v-model="form.config.fetchFromDbSize"
+                      v-model="form.config[field.key]"
                       :min="1"
-                      :max="20"
+                      :max="field.max"
                       showButtons
                       buttonLayout="horizontal"
                       inputClass="w-12 text-center"
@@ -640,114 +607,13 @@ watch(
                       </template>
                     </InputNumber>
                     <div class="text-[13px] text-slate-500 dark:text-slate-400">
-                      {{ t('cronform.concurrency.fetchFromDbSizeHint') }}
+                      {{ t(`cronform.concurrency.${field.key}Hint`) }}
                     </div>
-                    <div v-if="formErrors.concurrency" class="text-[13px] text-red-600">
+                    <div
+                      v-if="'showConcurrencyError' in field && formErrors.concurrency"
+                      class="text-[13px] text-red-600"
+                    >
                       {{ formErrors.concurrency }}
-                    </div>
-                  </div>
-
-                  <div class="space-y-2">
-                    <label
-                      class="block text-[13px] font-medium text-slate-500 dark:text-slate-400"
-                      >{{ t('cronform.concurrency.downloaders') }}</label
-                    >
-                    <InputNumber
-                      v-model="form.config.downloaders"
-                      :min="1"
-                      :max="50"
-                      showButtons
-                      buttonLayout="horizontal"
-                      inputClass="w-12 text-center"
-                      class="w-full"
-                    >
-                      <template>
-                        <span class="pi pi-plus" />
-                      </template>
-                      <template>
-                        <span class="pi pi-minus" />
-                      </template>
-                    </InputNumber>
-                    <div class="text-[13px] text-slate-500 dark:text-slate-400">
-                      {{ t('cronform.concurrency.downloadersHint') }}
-                    </div>
-                  </div>
-
-                  <div class="space-y-2">
-                    <label
-                      class="block text-[13px] font-medium text-slate-500 dark:text-slate-400"
-                      >{{ t('cronform.concurrency.fileTimeWorkers') }}</label
-                    >
-                    <InputNumber
-                      v-model="form.config.fileTimeWorkers"
-                      :min="1"
-                      :max="50"
-                      showButtons
-                      buttonLayout="horizontal"
-                      inputClass="w-12 text-center"
-                      class="w-full"
-                    >
-                      <template>
-                        <span class="pi pi-plus" />
-                      </template>
-                      <template>
-                        <span class="pi pi-minus" />
-                      </template>
-                    </InputNumber>
-                    <div class="text-[13px] text-slate-500 dark:text-slate-400">
-                      {{ t('cronform.concurrency.fileTimeWorkersHint') }}
-                    </div>
-                  </div>
-
-                  <div class="space-y-2">
-                    <label
-                      class="block text-[13px] font-medium text-slate-500 dark:text-slate-400"
-                      >{{ t('cronform.concurrency.verifiers') }}</label
-                    >
-                    <InputNumber
-                      v-model="form.config.verifiers"
-                      :min="1"
-                      :max="50"
-                      showButtons
-                      buttonLayout="horizontal"
-                      inputClass="w-12 text-center"
-                      class="w-full"
-                    >
-                      <template>
-                        <span class="pi pi-plus" />
-                      </template>
-                      <template>
-                        <span class="pi pi-minus" />
-                      </template>
-                    </InputNumber>
-                    <div class="text-[13px] text-slate-500 dark:text-slate-400">
-                      {{ t('cronform.concurrency.verifiersHint') }}
-                    </div>
-                  </div>
-
-                  <div class="space-y-2">
-                    <label
-                      class="block text-[13px] font-medium text-slate-500 dark:text-slate-400"
-                      >{{ t('cronform.concurrency.exifProcessors') }}</label
-                    >
-                    <InputNumber
-                      v-model="form.config.exifProcessors"
-                      :min="1"
-                      :max="50"
-                      showButtons
-                      buttonLayout="horizontal"
-                      inputClass="w-12 text-center"
-                      class="w-full"
-                    >
-                      <template>
-                        <span class="pi pi-plus" />
-                      </template>
-                      <template>
-                        <span class="pi pi-minus" />
-                      </template>
-                    </InputNumber>
-                    <div class="text-[13px] text-slate-500 dark:text-slate-400">
-                      {{ t('cronform.concurrency.exifProcessorsHint') }}
                     </div>
                   </div>
                 </div>
@@ -758,11 +624,11 @@ watch(
       </div>
 
       <div
-        v-if="showExpressionHelp || showCronHelp"
+        v-if="activeHelp"
         class="flex-1 border-l border-slate-100 dark:border-slate-800 pl-8 hidden lg:block min-w-0 overflow-y-auto"
       >
-        <ExpressionPathHelp v-if="showExpressionHelp" />
-        <CronHelp v-if="showCronHelp" />
+        <ExpressionPathHelp v-if="activeHelp === 'expression'" />
+        <CronHelp v-if="activeHelp === 'cron'" />
       </div>
     </div>
 

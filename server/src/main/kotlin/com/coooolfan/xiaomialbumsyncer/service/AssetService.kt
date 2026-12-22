@@ -107,12 +107,7 @@ class AssetService(private val sql: KSqlClient, private val api: XiaoMiApi, priv
         val albums = crontabAlbums(crontab)
         if (media.isICloud(crontab.accountId)) refreshICloudAlbumCounts(albums)
 
-        runBlocking(Dispatchers.IO) {
-            val semaphore = Semaphore(5)
-            albums.map { album ->
-                async { semaphore.withPermit { refreshAlbumFull(album) } }
-            }.awaitAll()
-        }
+        forEachConcurrently(albums) { refreshAlbumFull(it) }
         if (captureTimelineSnapshot) {
             sql.executeUpdate(CrontabHistory::class) {
                 set(table.timelineSnapshot, fetchAlbumsTimelineSnapshot(crontab.accountId, albums))
@@ -167,17 +162,10 @@ class AssetService(private val sql: KSqlClient, private val api: XiaoMiApi, priv
 
         // 1. 尚无基线的新相册：按相册独立从 tag=0 回放，避免触发全账号历史回放
         if (initialAlbums.isNotEmpty()) {
-            runBlocking(Dispatchers.IO) {
-                val semaphore = Semaphore(5)
-                initialAlbums.map { album ->
-                    async {
-                        semaphore.withPermit {
-                            refreshAlbumBySyncTag(album, initialTag = "0") { syncTag ->
-                                commitCursors(mapOf(album.remoteKey to syncTag))
-                            }
-                        }
-                    }
-                }.awaitAll()
+            forEachConcurrently(initialAlbums) { album ->
+                refreshAlbumBySyncTag(album, initialTag = "0") { syncTag ->
+                    commitCursors(mapOf(album.remoteKey to syncTag))
+                }
             }
         }
 
@@ -193,17 +181,10 @@ class AssetService(private val sql: KSqlClient, private val api: XiaoMiApi, priv
         if (numericStartTag != null) {
             refreshAlbumsByGlobalStream(accountId, incrementalAlbums, numericStartTag, commitCursors)
         } else {
-            runBlocking(Dispatchers.IO) {
-                val semaphore = Semaphore(5)
-                incrementalAlbums.map { album ->
-                    async {
-                        semaphore.withPermit {
-                            refreshAlbumBySyncTag(album, initialTag = cursorBaseline[album.remoteKey]!!) { syncTag ->
-                                commitCursors(mapOf(album.remoteKey to syncTag))
-                            }
-                        }
-                    }
-                }.awaitAll()
+            forEachConcurrently(incrementalAlbums) { album ->
+                refreshAlbumBySyncTag(album, initialTag = cursorBaseline[album.remoteKey]!!) { syncTag ->
+                    commitCursors(mapOf(album.remoteKey to syncTag))
+                }
             }
         }
     }
@@ -276,44 +257,29 @@ class AssetService(private val sql: KSqlClient, private val api: XiaoMiApi, priv
         commitCursors: (Map<String, String>) -> Unit,
     ) {
         val albumsByRemoteKey = albums.associateBy { it.remoteKey }
-        var syncTag = startTag
-        var page = try {
-            api.fetchGlobalAllItemsPage(accountId, albumsByRemoteKey, syncTag)
+        val firstPage = try {
+            api.fetchGlobalAllItemsPage(accountId, albumsByRemoteKey, startTag)
         } catch (e: Exception) {
-            if (syncTag == "0") throw e
-            log.warn("全库位点 {} 拉取失败（{}），回退各相册独立全量重放", syncTag, e.message)
-            runBlocking(Dispatchers.IO) {
-                val semaphore = Semaphore(5)
-                albums.map { album ->
-                    async {
-                        semaphore.withPermit {
-                            refreshAlbumBySyncTag(album, initialTag = "0") { nextTag ->
-                                commitCursors(mapOf(album.remoteKey to nextTag))
-                            }
-                        }
-                    }
-                }.awaitAll()
+            if (startTag == "0") throw e
+            log.warn("全库位点 {} 拉取失败（{}），回退各相册独立全量重放", startTag, e.message)
+            forEachConcurrently(albums) { album ->
+                refreshAlbumBySyncTag(album, initialTag = "0") { nextTag ->
+                    commitCursors(mapOf(album.remoteKey to nextTag))
+                }
             }
             return
         }
 
-        var matchedAssets = 0
-        while (true) {
-            if (page.assets.isNotEmpty()) {
-                media.saveAssets(page.assets)
-                matchedAssets += page.assets.size
-            }
-            val stalled = page.syncTag == syncTag
-            syncTag = page.syncTag
-            commitCursors(albums.associate { it.remoteKey to syncTag })
-
-            if (page.lastPage) break
-            if (stalled) {
-                log.warn("全库位点流的 syncTag 未推进（{}），终止本轮拉取", syncTag)
-                break
-            }
-            page = api.fetchGlobalAllItemsPage(accountId, albumsByRemoteKey, syncTag)
-        }
+        val (syncTag, matchedAssets) = walkSyncTagPages(
+            initialTag = startTag,
+            initialPage = firstPage,
+            fetchNext = { api.fetchGlobalAllItemsPage(accountId, albumsByRemoteKey, it) },
+            pageTag = { it.syncTag },
+            isLastPage = { it.lastPage },
+            pageAssets = { it.assets },
+            commitTag = { tag -> commitCursors(albums.associate { it.remoteKey to tag }) },
+            stallLogTarget = "全库位点流",
+        )
 
         if (matchedAssets > 0 || syncTag != startTag) {
             log.info(
@@ -335,34 +301,72 @@ class AssetService(private val sql: KSqlClient, private val api: XiaoMiApi, priv
         commitCursor: (String) -> Unit
     ) {
         val accountId = album.accountId
-        var syncTag = initialTag
+        var startTag = initialTag
         // 存量位点被服务端拒绝（失效/参数错误）：首页失败回退 tag=0 全量重放，不中断运行
-        var page = try {
-            api.fetchAllItemsPage(accountId, album, syncTag)
+        val firstPage = try {
+            api.fetchAllItemsPage(accountId, album, startTag)
         } catch (e: Exception) {
-            if (syncTag == "0") throw e
-            log.warn("相册 {} 位点 {} 拉取失败（{}），回退全量重放", album.name, syncTag, e.message)
-            syncTag = "0"
-            api.fetchAllItemsPage(accountId, album, syncTag)
+            if (startTag == "0") throw e
+            log.warn("相册 {} 位点 {} 拉取失败（{}），回退全量重放", album.name, startTag, e.message)
+            startTag = "0"
+            api.fetchAllItemsPage(accountId, album, startTag)
         }
-        while (true) {
-            if (page.assets.isNotEmpty()) {
-                media.saveAssets(page.assets)
-            }
-            val stalled = page.syncTag == syncTag
-            syncTag = page.syncTag
-            // 每页提交续拉位点，崩溃后从已处理的最后一页继续
-            commitCursor(syncTag)
+        val (syncTag, _) = walkSyncTagPages(
+            initialTag = startTag,
+            initialPage = firstPage,
+            fetchNext = { api.fetchAllItemsPage(accountId, album, it) },
+            pageTag = { it.syncTag },
+            isLastPage = { it.lastPage },
+            pageAssets = { it.assets },
+            commitTag = commitCursor,
+            stallLogTarget = "相册 ${album.name}",
+        )
+        log.info("相册 {} (remoteKey={}) 位点同步完成，当前位点 {}", album.name, album.remoteKey, syncTag)
+    }
 
-            if (page.lastPage) break
+    private fun <T> forEachConcurrently(items: Iterable<T>, concurrency: Int = 5, action: (T) -> Unit) {
+        runBlocking(Dispatchers.IO) {
+            val semaphore = Semaphore(concurrency)
+            items.map { item ->
+                async { semaphore.withPermit { action(item) } }
+            }.awaitAll()
+        }
+    }
+
+    private inline fun <P> walkSyncTagPages(
+        initialTag: String,
+        initialPage: P,
+        fetchNext: (String) -> P,
+        pageTag: (P) -> String,
+        isLastPage: (P) -> Boolean,
+        pageAssets: (P) -> List<Asset>,
+        commitTag: (String) -> Unit,
+        stallLogTarget: String,
+    ): Pair<String, Int> {
+        var syncTag = initialTag
+        var page = initialPage
+        var savedCount = 0
+        while (true) {
+            val assets = pageAssets(page)
+            if (assets.isNotEmpty()) {
+                media.saveAssets(assets)
+                savedCount += assets.size
+            }
+            val nextTag = pageTag(page)
+            val stalled = nextTag == syncTag
+            syncTag = nextTag
+            // 每页提交续拉位点，崩溃后从已处理的最后一页继续
+            commitTag(syncTag)
+
+            if (isLastPage(page)) break
             // 防御：syncTag 不推进时退出，避免服务端异常导致死循环
             if (stalled) {
-                log.warn("相册 {} 的 syncTag 未推进（{}），终止本轮拉取", album.name, syncTag)
+                log.warn("{} 的 syncTag 未推进（{}），终止本轮拉取", stallLogTarget, syncTag)
                 break
             }
-            page = api.fetchAllItemsPage(accountId, album, syncTag)
+            page = fetchNext(syncTag)
         }
-        log.info("相册 {} (remoteKey={}) 位点同步完成，当前位点 {}", album.name, album.remoteKey, syncTag)
+        return syncTag to savedCount
     }
 
     private fun maxSyncCursor(existing: String?, candidate: String): String {

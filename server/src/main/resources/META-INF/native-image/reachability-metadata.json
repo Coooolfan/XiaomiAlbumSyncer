@@ -1488,53 +1488,8 @@
         {
           "name": "<init>",
           "parameterTypes": []
-        },
-        {
-          "name": "getClient",
-          "parameterTypes": []
-        },
-        {
-          "name": "getErrTanslater",
-          "parameterTypes": []
-        },
-        {
-          "name": "getTs",
-          "parameterTypes": []
-        },
-        {
-          "name": "setClient",
-          "parameterTypes": [
-            "com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$Client"
-          ]
-        },
-        {
-          "name": "setErrTanslater",
-          "parameterTypes": [
-            "com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$ErrorTranslator"
-          ]
-        },
-        {
-          "name": "setTs",
-          "parameterTypes": [
-            "com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$Client$TypeScript"
-          ]
         }
       ]
-    },
-    {
-      "type": "com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$Client"
-    },
-    {
-      "type": "com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$Client$JavaFeign"
-    },
-    {
-      "type": "com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$Client$Openapi"
-    },
-    {
-      "type": "com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$Client$TypeScript"
-    },
-    {
-      "type": "com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$ErrorTranslator"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerStarter",
@@ -1642,21 +1597,11 @@
           "parameterTypes": []
         },
         {
-          "name": "getNoApiHtml",
-          "parameterTypes": []
-        },
-        {
           "name": "getProperties",
           "parameterTypes": []
         },
         {
           "name": "setIndexHtmlTemplate",
-          "parameterTypes": [
-            "java.lang.String"
-          ]
-        },
-        {
-          "name": "setNoApiHtml",
           "parameterTypes": [
             "java.lang.String"
           ]
@@ -6793,13 +6738,6 @@
           ]
         },
         {
-          "name": "refreshAlbumsByAccount",
-          "parameterTypes": [
-            "long",
-            "org.babyfish.jimmer.sql.fetcher.Fetcher"
-          ]
-        },
-        {
           "name": "setApi",
           "parameterTypes": [
             "com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi"
@@ -6912,6 +6850,12 @@
           ]
         }
       ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$forEachConcurrently$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$forEachConcurrently$1$1$1"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.service.AssetService$refreshAlbumsByGlobalStream$page$1"
@@ -7529,6 +7473,9 @@
       "type": "com.coooolfan.xiaomialbumsyncer.service.PasskeyService$Companion"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.service.PasskeyService$decodeTransports$lambda$0$$inlined$readValue$1"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.service.PasskeyService$finishAuthentication$lambda$1$$inlined$readValue$1"
     },
     {
@@ -8131,10 +8078,7 @@
       ]
     },
     {
-      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager$CachedPushAuth"
-    },
-    {
-      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager$CachedToken"
+      "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager$CachedEntry"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager$Companion"

@@ -261,22 +261,7 @@
   "queryAllDeclaredMethods":true,
   "queryAllPublicMethods":true,
   "queryAllDeclaredConstructors":true,
-  "methods":[{"name":"<init>","parameterTypes":[] }, {"name":"getClient","parameterTypes":[] }, {"name":"getErrTanslater","parameterTypes":[] }, {"name":"getTs","parameterTypes":[] }, {"name":"setClient","parameterTypes":["com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$Client"] }, {"name":"setErrTanslater","parameterTypes":["com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$ErrorTranslator"] }, {"name":"setTs","parameterTypes":["com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$Client$TypeScript"] }]
-},
-{
-  "name":"com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$Client"
-},
-{
-  "name":"com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$Client$JavaFeign"
-},
-{
-  "name":"com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$Client$Openapi"
-},
-{
-  "name":"com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$Client$TypeScript"
-},
-{
-  "name":"com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties$ErrorTranslator"
+  "methods":[{"name":"<init>","parameterTypes":[] }]
 },
 {
   "name":"com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerStarter",
@@ -312,7 +297,7 @@
   "queryAllDeclaredMethods":true,
   "queryAllPublicMethods":true,
   "queryAllDeclaredConstructors":true,
-  "methods":[{"name":"<init>","parameterTypes":["com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties"] }, {"name":"getIndexHtmlTemplate","parameterTypes":[] }, {"name":"getNoApiHtml","parameterTypes":[] }, {"name":"getProperties","parameterTypes":[] }, {"name":"setIndexHtmlTemplate","parameterTypes":["java.lang.String"] }, {"name":"setNoApiHtml","parameterTypes":["java.lang.String"] }, {"name":"setProperties","parameterTypes":["com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties"] }]
+  "methods":[{"name":"<init>","parameterTypes":["com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties"] }, {"name":"getIndexHtmlTemplate","parameterTypes":[] }, {"name":"getProperties","parameterTypes":[] }, {"name":"setIndexHtmlTemplate","parameterTypes":["java.lang.String"] }, {"name":"setProperties","parameterTypes":["com.coooolfan.xiaomialbumsyncer.config.jimmer.JimmerProperties"] }]
 },
 {
   "name":"com.coooolfan.xiaomialbumsyncer.config.jimmer.SolonTransientResolverProvider"

@@ -22,6 +22,7 @@ import { api } from '@/ApiInstance'
 import { useAccountsStore } from '@/stores/accounts'
 import { useAlbumsStore } from '@/stores/albums'
 import { useCrontabsStore } from '@/stores/crontabs'
+import { formatErrorMessage } from '@/utils/error'
 
 // 类型定义
 type Account = ProviderAccountDto['ProviderAccountController/DEFAULT_PROVIDER_ACCOUNT']
@@ -144,7 +145,7 @@ async function refreshQrSession() {
   } catch (e) {
     if (seq !== qrSeq) return
     qrStatus.value = 'FAILED'
-    qrError.value = e instanceof Error ? e.message : String(e)
+    qrError.value = formatErrorMessage(e)
   }
 }
 
@@ -181,7 +182,7 @@ function scheduleQrPoll(sessionId: string, seq: number) {
       if (seq !== qrSeq) return
       stopQrPolling()
       qrStatus.value = 'FAILED'
-      qrError.value = e instanceof Error ? e.message : String(e)
+      qrError.value = formatErrorMessage(e)
     }
   }, 2000)
 }
@@ -259,7 +260,7 @@ async function onSave() {
     showDialog.value = false
     await Promise.all([albumsStore.refreshAlbums(), crontabsStore.refreshCrontabs()])
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e) || t('common.toast.saveFailed')
+    const detail = formatErrorMessage(e, t('common.toast.saveFailed'))
     toast.add({ severity: 'error', summary: t('common.toast.error'), detail, life: 3000 })
   } finally {
     saving.value = false
@@ -283,7 +284,7 @@ async function onICloudCompleted(accountId: number) {
     toast.add({
       severity: 'error',
       summary: t('common.toast.error'),
-      detail: e instanceof Error ? e.message : String(e),
+      detail: formatErrorMessage(e),
       life: 5000,
     })
   }
@@ -307,8 +308,7 @@ function confirmDelete(account: Account) {
         })
         await Promise.all([albumsStore.refreshAlbums(), crontabsStore.refreshCrontabs()])
       } catch (e) {
-        const detail =
-          e instanceof Error ? e.message : String(e) || t('tokens.account.deleteFailed')
+        const detail = formatErrorMessage(e, t('tokens.account.deleteFailed'))
         toast.add({ severity: 'error', summary: t('common.toast.error'), detail, life: 3000 })
       }
     },

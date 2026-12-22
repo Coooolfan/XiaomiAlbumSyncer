@@ -101,48 +101,22 @@ class CrontabService(private val sql: KSqlClient) {
             return CrontabCurrentStats(Instant.now())
         }
 
-        val assetCount = sql.createQuery(CrontabHistoryDetail::class) {
+        fun countAtStage(stage: Int): Long? = sql.createQuery(CrontabHistoryDetail::class) {
             where(table.crontabHistoryId eq runningCrontabHistory.id)
-            select(count(table))
-        }.execute().firstOrNull()
-
-        val downloadCompletedCount = sql.createQuery(CrontabHistoryDetail::class) {
-            where(table.crontabHistoryId eq runningCrontabHistory.id)
-            where(table.downloadCompleted eq true)
-            select(count(table))
-        }.execute().firstOrNull()
-
-        val sha1VerifiedCount = sql.createQuery(CrontabHistoryDetail::class) {
-            where(table.crontabHistoryId eq runningCrontabHistory.id)
-            where(table.downloadCompleted eq true)
-            where(table.sha1Verified eq true)
-            select(count(table))
-        }.execute().firstOrNull()
-
-        val exifFilledCount = sql.createQuery(CrontabHistoryDetail::class) {
-            where(table.crontabHistoryId eq runningCrontabHistory.id)
-            where(table.exifFilled eq true)
-            where(table.downloadCompleted eq true)
-            where(table.sha1Verified eq true)
-            select(count(table))
-        }.execute().firstOrNull()
-
-        val fsTimeUpdatedCount = sql.createQuery(CrontabHistoryDetail::class) {
-            where(table.crontabHistoryId eq runningCrontabHistory.id)
-            where(table.fsTimeUpdated eq true)
-            where(table.exifFilled eq true)
-            where(table.downloadCompleted eq true)
-            where(table.sha1Verified eq true)
+            if (stage >= 1) where(table.downloadCompleted eq true)
+            if (stage >= 2) where(table.sha1Verified eq true)
+            if (stage >= 3) where(table.exifFilled eq true)
+            if (stage >= 4) where(table.fsTimeUpdated eq true)
             select(count(table))
         }.execute().firstOrNull()
 
         return CrontabCurrentStats(
             Instant.now(),
-            assetCount,
-            downloadCompletedCount,
-            sha1VerifiedCount,
-            exifFilledCount,
-            fsTimeUpdatedCount,
+            countAtStage(0),
+            countAtStage(1),
+            countAtStage(2),
+            countAtStage(3),
+            countAtStage(4),
         )
     }
 
@@ -277,20 +251,14 @@ class CrontabService(private val sql: KSqlClient) {
             throw IllegalArgumentException("定时任务未启用重写Exif时间选项: $crontabId")
         }
 
-        var timeZone: TimeZone?
-        try {
-            timeZone = TimeZone.getTimeZone(ZoneId.of(crontab.config.rewriteExifTimeZone))
+        val timeZone = try {
+            TimeZone.getTimeZone(ZoneId.of(crontab.config.rewriteExifTimeZone))
         } catch (e: Exception) {
             log.error("解析时区失败，填充 EXIF 时间操作将被取消，时区字符串：${crontab.config.rewriteExifTimeZone}")
             throw IllegalArgumentException(
                 "解析时区失败，填充 EXIF 时间操作将被取消，时区字符串：${crontab.config.rewriteExifTimeZone}",
                 e
             )
-        }
-
-        if (timeZone == null) {
-            log.warn("未指定有效的时区，填充 EXIF 时间操作将被取消")
-            throw IllegalArgumentException("未指定有效的时区，填充 EXIF 时间操作将被取消")
         }
 
         val assetPathMap = fetchAssetPathMapBy(crontab.id)

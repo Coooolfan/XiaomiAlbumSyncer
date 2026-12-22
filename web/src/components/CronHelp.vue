@@ -23,44 +23,18 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-50 dark:divide-slate-800/60">
-            <tr>
-              <td class="py-1.5">{{ t('help.cron.fieldTable.second') }}</td>
-              <td class="py-1.5">0-59</td>
-              <td class="py-1.5 font-mono">, - * /</td>
-            </tr>
-            <tr>
-              <td class="py-1.5">{{ t('help.cron.fieldTable.minute') }}</td>
-              <td class="py-1.5">0-59</td>
-              <td class="py-1.5 font-mono">, - * /</td>
-            </tr>
-            <tr>
-              <td class="py-1.5">{{ t('help.cron.fieldTable.hour') }}</td>
-              <td class="py-1.5">0-23</td>
-              <td class="py-1.5 font-mono">, - * /</td>
-            </tr>
-            <tr>
-              <td class="py-1.5">{{ t('help.cron.fieldTable.day') }}</td>
-              <td class="py-1.5">1-31</td>
-              <td class="py-1.5 font-mono">, - * ? / L W</td>
-            </tr>
-            <tr>
-              <td class="py-1.5">{{ t('help.cron.fieldTable.month') }}</td>
-              <td class="py-1.5">{{ t('help.cron.fieldTable.monthValue') }}</td>
-              <td class="py-1.5 font-mono">, - * /</td>
-            </tr>
-            <tr>
-              <td class="py-1.5">{{ t('help.cron.fieldTable.week') }}</td>
-              <td class="py-1.5">{{ t('help.cron.fieldTable.weekValue') }}</td>
-              <td class="py-1.5 font-mono">, - * ? / L #</td>
-            </tr>
-            <tr>
-              <td class="py-1 text-slate-500 dark:text-slate-400">
-                {{ t('help.cron.fieldTable.yearOptional') }}
+            <tr
+              v-for="row in fieldRows"
+              :key="row.fieldKey"
+              :class="row.muted ? 'text-slate-500 dark:text-slate-400' : ''"
+            >
+              <td :class="row.muted ? 'py-1' : 'py-1.5'">
+                {{ t(`help.cron.fieldTable.${row.fieldKey}`) }}
               </td>
-              <td class="py-1 text-slate-500 dark:text-slate-400">
-                {{ t('help.cron.fieldTable.yearValue') }}
+              <td :class="row.muted ? 'py-1' : 'py-1.5'">
+                {{ row.allowedKey ? t(`help.cron.fieldTable.${row.allowedKey}`) : row.allowed }}
               </td>
-              <td class="py-1 font-mono text-slate-500 dark:text-slate-400">, - * /</td>
+              <td :class="[row.muted ? 'py-1' : 'py-1.5', 'font-mono']">{{ row.special }}</td>
             </tr>
           </tbody>
         </table>
@@ -73,51 +47,13 @@
       </h3>
       <div class="grid grid-cols-2 gap-2.5 text-[13px]">
         <div
+          v-for="item in specialSymbols"
+          :key="item.key"
           class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
         >
-          <div class="font-mono text-blue-600 mb-0.5">*</div>
+          <div class="font-mono text-blue-600 mb-0.5">{{ item.symbol }}</div>
           <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-            {{ t('help.cron.special.asterisk') }}
-          </div>
-        </div>
-        <div
-          class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-        >
-          <div class="font-mono text-blue-600 mb-0.5">?</div>
-          <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-            {{ t('help.cron.special.question') }}
-          </div>
-        </div>
-        <div
-          class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-        >
-          <div class="font-mono text-blue-600 mb-0.5">-</div>
-          <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-            {{ t('help.cron.special.dash') }}
-          </div>
-        </div>
-        <div
-          class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-        >
-          <div class="font-mono text-blue-600 mb-0.5">,</div>
-          <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-            {{ t('help.cron.special.comma') }}
-          </div>
-        </div>
-        <div
-          class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-        >
-          <div class="font-mono text-blue-600 mb-0.5">/</div>
-          <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-            {{ t('help.cron.special.slash') }}
-          </div>
-        </div>
-        <div
-          class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-        >
-          <div class="font-mono text-blue-600 mb-0.5">L</div>
-          <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-            {{ t('help.cron.special.l') }}
+            {{ t(`help.cron.special.${item.key}`) }}
           </div>
         </div>
       </div>
@@ -128,29 +64,13 @@
         {{ t('help.cron.examplesTitle') }}
       </h3>
       <div class="space-y-3 text-[13px]">
-        <div>
+        <div v-for="example in examples" :key="example.key">
           <div class="text-slate-500 dark:text-slate-400 mb-1">
-            {{ t('help.cron.examples.daily') }}
+            {{ t(`help.cron.examples.${example.key}`) }}
           </div>
-          <code class="block w-full bg-slate-800 text-slate-200 p-2 rounded"> 0 0 23 * * ? </code>
-        </div>
-        <div>
-          <div class="text-slate-500 dark:text-slate-400 mb-1">
-            {{ t('help.cron.examples.every30Minutes') }}
-          </div>
-          <code class="block w-full bg-slate-800 text-slate-200 p-2 rounded"> 0 */30 * * * ? </code>
-        </div>
-        <div>
-          <div class="text-slate-500 dark:text-slate-400 mb-1">
-            {{ t('help.cron.examples.monday') }}
-          </div>
-          <code class="block w-full bg-slate-800 text-slate-200 p-2 rounded"> 0 0 1 ? * MON </code>
-        </div>
-        <div>
-          <div class="text-slate-500 dark:text-slate-400 mb-1">
-            {{ t('help.cron.examples.monthly') }}
-          </div>
-          <code class="block w-full bg-slate-800 text-slate-200 p-2 rounded"> 0 0 1 1 * ? </code>
+          <code class="block w-full bg-slate-800 text-slate-200 p-2 rounded">
+            {{ example.code }}
+          </code>
         </div>
       </div>
     </div>
@@ -161,4 +81,36 @@
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
+
+const fieldRows: ReadonlyArray<{
+  fieldKey: string
+  allowed?: string
+  allowedKey?: string
+  special: string
+  muted?: boolean
+}> = [
+  { fieldKey: 'second', allowed: '0-59', special: ', - * /' },
+  { fieldKey: 'minute', allowed: '0-59', special: ', - * /' },
+  { fieldKey: 'hour', allowed: '0-23', special: ', - * /' },
+  { fieldKey: 'day', allowed: '1-31', special: ', - * ? / L W' },
+  { fieldKey: 'month', allowedKey: 'monthValue', special: ', - * /' },
+  { fieldKey: 'week', allowedKey: 'weekValue', special: ', - * ? / L #' },
+  { fieldKey: 'yearOptional', allowedKey: 'yearValue', special: ', - * /', muted: true },
+]
+
+const specialSymbols = [
+  { symbol: '*', key: 'asterisk' },
+  { symbol: '?', key: 'question' },
+  { symbol: '-', key: 'dash' },
+  { symbol: ',', key: 'comma' },
+  { symbol: '/', key: 'slash' },
+  { symbol: 'L', key: 'l' },
+] as const
+
+const examples = [
+  { key: 'daily', code: '0 0 23 * * ?' },
+  { key: 'every30Minutes', code: '0 */30 * * * ?' },
+  { key: 'monday', code: '0 0 1 ? * MON' },
+  { key: 'monthly', code: '0 0 1 1 * ?' },
+] as const
 </script>

@@ -12,6 +12,7 @@ import SettingSection from '@/components/settings/SettingSection.vue'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { api } from '@/ApiInstance'
+import { formatErrorMessage } from '@/utils/error'
 import type { McpTokenPermission } from '@/__generated/model/enums'
 import type { McpTokenInfo } from '@/__generated/model/static'
 
@@ -163,7 +164,7 @@ function formatDate(timestamp: number): string {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error) || t('tokens.mcp.requestFailed')
+  return formatErrorMessage(error, t('tokens.mcp.requestFailed'))
 }
 </script>
 

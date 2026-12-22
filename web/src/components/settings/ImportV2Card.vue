@@ -6,6 +6,7 @@ import Dialog from 'primevue/dialog'
 import SettingSection from '@/components/settings/SettingSection.vue'
 import { useToast } from 'primevue/usetoast'
 import { api } from '@/ApiInstance'
+import { formatErrorMessage } from '@/utils/error'
 
 const importingFromV2 = ref(false)
 const showImportConfirmVisible = ref(false)
@@ -34,7 +35,7 @@ async function confirmImportFromV2() {
       life: 2200,
     })
   } catch (e) {
-    const raw = e instanceof Error ? e.message : String(e)
+    const raw = formatErrorMessage(e)
     const isNotEmpty = raw?.includes('Current database is not empty, import aborted')
     const detail = isNotEmpty
       ? t('settings.importV2.abortedNonEmpty')

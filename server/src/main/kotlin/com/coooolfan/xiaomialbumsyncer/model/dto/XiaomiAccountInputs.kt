@@ -2,20 +2,18 @@ package com.coooolfan.xiaomialbumsyncer.model.dto
 
 import com.coooolfan.xiaomialbumsyncer.model.CloudProvider
 import com.coooolfan.xiaomialbumsyncer.model.ProviderAccount
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.coooolfan.xiaomialbumsyncer.utils.kotlinObjectMapper
 import java.util.UUID
-
-internal val xiaomiCredentialsMapper = jacksonObjectMapper()
 
 internal fun generateXiaomiDeviceId(): String = "wb_" + UUID.randomUUID().toString()
 
 internal fun readXiaomiPassToken(credentials: String): String =
-    xiaomiCredentialsMapper.readTree(credentials).get("passToken")?.asText()
+    kotlinObjectMapper.readTree(credentials).get("passToken")?.asText()
         ?.takeIf { it.isNotBlank() }
         ?: throw IllegalArgumentException("小米账号缺少 passToken")
 
 internal fun readXiaomiDeviceId(credentials: String): String? =
-    xiaomiCredentialsMapper.readTree(credentials).get("deviceId")?.asText()
+    kotlinObjectMapper.readTree(credentials).get("deviceId")?.asText()
         ?.takeIf { it.isNotBlank() }
 
 internal fun writeXiaomiCredentials(passToken: String, deviceId: String? = null): String {
@@ -23,7 +21,7 @@ internal fun writeXiaomiCredentials(passToken: String, deviceId: String? = null)
     if (!deviceId.isNullOrBlank()) {
         payload["deviceId"] = deviceId
     }
-    return xiaomiCredentialsMapper.writeValueAsString(payload)
+    return kotlinObjectMapper.writeValueAsString(payload)
 }
 
 /** 小米登录输入；凭据只写入，不通过账号 API 返回。 */

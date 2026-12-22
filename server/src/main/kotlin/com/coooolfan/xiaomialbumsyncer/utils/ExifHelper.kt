@@ -123,6 +123,3 @@ val VIDEO_DATA_TAG = listOf(
     "QuickTime:CreateDate",
     "QuickTime:ModifyDate",
 )
-
-// 没找到能让 immich 识别的时区标签
-val VIDEO_TIMEZONE_TAG = "?"
