@@ -7,6 +7,7 @@ import Button from 'primevue/button'
 import Message from 'primevue/message'
 import { api } from '@/ApiInstance'
 import { useAccountsStore } from '@/stores/accounts'
+import { formatErrorMessage } from '@/utils/error'
 
 const props = defineProps<{ accountId?: number; appleId?: string; nickname?: string }>()
 const emit = defineEmits<{ completed: [accountId: number] }>()
@@ -33,7 +34,7 @@ onMounted(async () => {
     domain.value = result.domain
     state.value = result.state === 'MFA_REQUIRED' ? 'MFA_REQUIRED' : 'LOGIN'
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    error.value = formatErrorMessage(e)
   }
 })
 
@@ -59,7 +60,7 @@ async function submit() {
     await accounts.refreshAccounts()
     if (result.state === 'READY') emit('completed', result.accountId)
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    error.value = formatErrorMessage(e)
   } finally {
     busy.value = false
   }

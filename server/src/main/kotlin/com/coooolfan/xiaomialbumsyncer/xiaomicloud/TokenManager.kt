@@ -1,9 +1,14 @@
 package com.coooolfan.xiaomialbumsyncer.xiaomicloud
 
 
-import com.coooolfan.xiaomialbumsyncer.model.dto.xiaomiCredentialsMapper
 import com.coooolfan.xiaomialbumsyncer.config.XiaomiApiProperties
 import com.coooolfan.xiaomialbumsyncer.model.ProviderAccount
+import com.coooolfan.xiaomialbumsyncer.model.credentials
+import com.coooolfan.xiaomialbumsyncer.model.dto.generateXiaomiDeviceId
+import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiDeviceId
+import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiPassToken
+import com.coooolfan.xiaomialbumsyncer.model.dto.writeXiaomiCredentials
+import com.coooolfan.xiaomialbumsyncer.model.id
 import com.coooolfan.xiaomialbumsyncer.service.NotifyService
 import com.coooolfan.xiaomialbumsyncer.utils.*
 import kotlinx.coroutines.CoroutineScope
@@ -11,14 +16,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import okhttp3.Request
 import org.babyfish.jimmer.sql.kt.KSqlClient
+import org.babyfish.jimmer.sql.kt.ast.expression.eq
 import org.noear.solon.Solon
 import org.noear.solon.annotation.Inject
 import org.noear.solon.annotation.Managed
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.time.Instant
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
+
+data class MiPushAuth(
+    val userId: String,
+    val serviceToken: String,
+    val ssecurity: String,
+    val deviceId: String,
+)
+
+class PassTokenExpiredException(message: String) : RuntimeException(message)
 
 @Managed
 class TokenManager(private val sql: KSqlClient, private val notifyService: NotifyService) {
@@ -28,47 +44,57 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
 
     private val log = org.slf4j.LoggerFactory.getLogger(TokenManager::class.java)
 
-    private val tokenCache = ConcurrentHashMap<Long, CachedToken>()
+    private val tokenCache = ConcurrentHashMap<Long, CachedEntry<Pair<String, String>>>()
+    private val pushAuthCache = ConcurrentHashMap<Long, CachedEntry<MiPushAuth>>()
 
     // passToken 失效告警为一次性事件，避免每次定时任务失败都重复推送
     private val passTokenAlerted = ConcurrentHashMap.newKeySet<Long>()
 
-    data class CachedToken(
-        val serviceToken: String,
-        val userId: String,
-        val lastFreshenTime: Instant
+    private data class CachedEntry<T>(
+        val value: T,
+        val lastFreshenTime: Instant,
     )
 
-    fun getAuthPair(accountId: Long): Pair<String, String> {
-        val cached = tokenCache[accountId]
-        if (cached != null && !needRefresh(cached.lastFreshenTime)) {
-            return cached.userId to cached.serviceToken
-        }
-
-        synchronized(this) {
-            // 双重检查
-            val cachedAgain = tokenCache[accountId]
-            if (cachedAgain != null && !needRefresh(cachedAgain.lastFreshenTime)) {
-                return cachedAgain.userId to cachedAgain.serviceToken
-            }
-
+    fun getAuthPair(accountId: Long): Pair<String, String> =
+        getOrRefresh(tokenCache, accountId) { account ->
             log.info("账号 {} 的 Service token 已过期或不存在，重新获取中...", accountId)
-
-            val account = sql.findById(ProviderAccount::class, accountId)
-                ?: throw IllegalStateException("Account not found: $accountId")
-
-            val serviceToken = genServiceToken(account)
-            passTokenAlerted.remove(accountId)
-            tokenCache[accountId] = CachedToken(serviceToken, account.userId, Instant.now())
-
-            return account.userId to serviceToken
+            account.userId to genServiceToken(account)
         }
-    }
 
     fun invalidateToken(accountId: Long) {
         tokenCache.remove(accountId)
+        pushAuthCache.remove(accountId)
         passTokenAlerted.remove(accountId)
         log.info("账号 {} 的 token 缓存已清除", accountId)
+    }
+
+    /**
+     * 获取 MiPush 长连接所需的 micloud 会话凭据（serviceToken + ssecurity + 稳定 deviceId）。
+     * 复用账号已保存的 userId 与 passToken，通过 Passport serviceLogin(sid=micloud) 换取。
+     */
+    fun getMiPushAuth(accountId: Long, forceRefresh: Boolean = false): MiPushAuth =
+        getOrRefresh(pushAuthCache, accountId, forceRefresh, ::genMiPushAuth)
+
+    private inline fun <T> getOrRefresh(
+        cache: ConcurrentHashMap<Long, CachedEntry<T>>,
+        accountId: Long,
+        forceRefresh: Boolean = false,
+        load: (ProviderAccount) -> T,
+    ): T {
+        if (!forceRefresh) {
+            cache[accountId]?.takeIf { !needRefresh(it.lastFreshenTime) }?.let { return it.value }
+        }
+        synchronized(this) {
+            if (!forceRefresh) {
+                cache[accountId]?.takeIf { !needRefresh(it.lastFreshenTime) }?.let { return it.value }
+            }
+            val account = sql.findById(ProviderAccount::class, accountId)
+                ?: throw IllegalStateException("Account not found: $accountId")
+            val value = load(account)
+            passTokenAlerted.remove(accountId)
+            cache[accountId] = CachedEntry(value, Instant.now())
+            return value
+        }
     }
 
     private fun needRefresh(lastFreshenTime: Instant): Boolean {
@@ -78,10 +104,8 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
 
     private fun genServiceToken(account: ProviderAccount): String {
 
-        val passToken = xiaomiCredentialsMapper.readTree(account.credentials).get("passToken")?.asText()
-            ?: throw IllegalArgumentException("小米账号缺少 passToken")
+        val (passToken, deviceId) = resolveXiaomiCredentials(account)
         val userId = account.userId
-        val deviceId = "wb_" + UUID.randomUUID().toString()
 
         // 步骤一 ：获取 loginUrl
         val followUp = URLEncoder.encode(apiProperties.baseUrl.toString(), StandardCharsets.UTF_8)
@@ -139,11 +163,115 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
 
     }
 
+    private fun genMiPushAuth(account: ProviderAccount): MiPushAuth {
+        val (passToken, deviceId) = resolveXiaomiCredentials(account)
+        val userId = account.userId
+        val uDevId = sha1Base64("$userId$deviceId")
+
+        val step1Req = Request.Builder()
+            .url(apiProperties.passportUrl(PASSPORT_MICLOUD_LOGIN_PATH))
+            .ua()
+            .header(
+                "Cookie",
+                withCookie(
+                    "userId" to userId,
+                    "passToken" to passToken,
+                    "deviceId" to deviceId,
+                    "uDevId" to uDevId,
+                )
+            )
+            .get()
+            .build()
+
+        val rawBody = client().newCall(step1Req).execute().use { res ->
+            throwIfNotSuccess(res.code)
+            res.body.string()
+        }.removePrefix(PASSPORT_JSON_PREFIX)
+
+        val json = Solon.context().objectMapper.readTree(rawBody)
+        val code = json.path("code").asInt(-1)
+        if (code == PASSPORT_AUTH_FAILED_CODE) {
+            onPassTokenInvalid(account)
+            throw PassTokenExpiredException("账号 ${account.id} 的 passToken 已失效 (code=$code)")
+        }
+        val location = json.path("location").asText("")
+        val ssecurity = json.path("ssecurity").asText("")
+        val nonce = NONCE_REGEX.find(rawBody)?.groupValues?.get(1) ?: json.path("nonce").asText("")
+        if (code != 0 || location.isBlank() || ssecurity.isBlank() || nonce.isBlank()) {
+            error("获取 micloud 登录票据失败: code=$code, desc=${json.path("desc").asText("")}")
+        }
+
+        val clientSign = sha1Base64("nonce=$nonce&$ssecurity")
+        val step2Url = "$location&clientSign=${URLEncoder.encode(clientSign, StandardCharsets.UTF_8)}"
+        val step2Req = Request.Builder().url(step2Url).ua().get().build()
+        val setCookies = client().newCall(step2Req).execute().use { res ->
+            throwIfNotSuccess(res.code)
+            res.headers("Set-Cookie")
+        }
+
+        val serviceToken = setCookies.firstNotNullOfOrNull { header ->
+            val kv = header.substringBefore(";").trim()
+            val eq = kv.indexOf('=')
+            if (eq <= 0) return@firstNotNullOfOrNull null
+            val name = kv.substring(0, eq).trim()
+            if (name == "serviceToken" || name == "micloud_serviceToken") {
+                kv.substring(eq + 1).trim().takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+        }
+
+        if (serviceToken == null) {
+            onPassTokenInvalid(account)
+            throw PassTokenExpiredException("获取 micloud serviceToken 失败，未返回有效 Cookie")
+        }
+
+        log.info("账号 {} 的 MiPush 认证凭据获取成功", account.id)
+
+        return MiPushAuth(
+            userId = userId,
+            serviceToken = serviceToken,
+            ssecurity = ssecurity,
+            deviceId = deviceId,
+        )
+    }
+
+    /**
+     * 读取账号的 passToken 与持久化 deviceId；存量账号尚未记录 deviceId 时补生成并写回数据库。
+     */
+    private fun resolveXiaomiCredentials(account: ProviderAccount): Pair<String, String> {
+        val passToken = readXiaomiPassToken(account.credentials)
+        val existingDeviceId = readXiaomiDeviceId(account.credentials)
+        if (existingDeviceId != null) {
+            return passToken to existingDeviceId
+        }
+        val newDeviceId = generateXiaomiDeviceId()
+        sql.executeUpdate(ProviderAccount::class) {
+            set(table.credentials, writeXiaomiCredentials(passToken, newDeviceId))
+            where(table.id eq account.id)
+        }
+        log.info("已为存量小米账号 {} 补齐持久化 deviceId", account.id)
+        return passToken to newDeviceId
+    }
+
     private fun onPassTokenInvalid(account: ProviderAccount) {
         if (!passTokenAlerted.add(account.id)) return
         log.error("账号 {}({}) 的 passToken 已失效，请在设置中更新", account.id, account.userId)
         CoroutineScope(Dispatchers.IO).launch {
             notifyService.sendPassTokenExpired(account)
+        }
+    }
+
+    companion object {
+        private const val PASSPORT_MICLOUD_LOGIN_PATH =
+            "pass/serviceLogin?_locale=zh_CN&_snsNone=true&sid=micloud&_json=true"
+        private const val PASSPORT_JSON_PREFIX = "&&&START&&&"
+        private const val PASSPORT_AUTH_FAILED_CODE = 70016
+        private val NONCE_REGEX = Regex(""""nonce"\s*:\s*(\d+)""")
+
+        internal fun sha1Base64(input: String): String {
+            val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(StandardCharsets.UTF_8))
+            return Base64.getEncoder().encodeToString(digest)
         }
     }
 

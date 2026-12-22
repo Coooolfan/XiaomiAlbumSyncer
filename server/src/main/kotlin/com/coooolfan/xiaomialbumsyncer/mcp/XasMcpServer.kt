@@ -2,8 +2,9 @@ package com.coooolfan.xiaomialbumsyncer.mcp
 
 import com.coooolfan.xiaomialbumsyncer.service.McpTokenService
 import com.fasterxml.jackson.databind.ObjectMapper
+import io.modelcontextprotocol.server.transport.HeaderAccessor
+import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator
 import io.modelcontextprotocol.server.transport.ServerTransportSecurityException
-import io.modelcontextprotocol.server.transport.ServerTransportSecurityValidator
 import org.noear.solon.ai.chat.tool.FunctionTool
 import org.noear.solon.ai.chat.tool.ToolProvider
 import org.noear.solon.ai.mcp.McpChannel
@@ -22,16 +23,14 @@ class XasMcpServer(
     private val queryService: XasQueryService,
     private val tokenService: McpTokenService,
     objectMapper: ObjectMapper,
-) : ToolProvider, ServerTransportSecurityValidator {
+) : ToolProvider, ServerHttpHeaderValidator {
 
     private val queryTool = XasQueryTool(queryService, tokenService, objectMapper)
 
     override fun getTools(): Collection<FunctionTool> = listOf(queryTool)
 
-    override fun validateHeaders(headers: Map<String, List<String>>) {
-        val authorization = headers.entries
-            .firstOrNull { it.key.equals(AUTH_HEADER, ignoreCase = true) }
-            ?.value?.firstOrNull()
+    override fun validate(headers: HeaderAccessor) {
+        val authorization = headers.getHeader(AUTH_HEADER)?.firstOrNull()
 
         if (tokenService.resolvePermission(authorization) == null) {
             throw ServerTransportSecurityException(401, "Invalid MCP token")

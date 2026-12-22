@@ -9,6 +9,7 @@ import SelectButton from 'primevue/selectbutton'
 import Tag from 'primevue/tag'
 import type { NotifyConfig } from '@/__generated/model/static'
 import { api } from '@/ApiInstance'
+import { formatErrorMessage } from '@/utils/error'
 import {
   buildPresetBodyTemplate,
   buildPresetDailySummaryBodyTemplate,
@@ -419,8 +420,7 @@ async function saveNotifyConfig() {
     editing.value = false
     await fetchNotifyConfig()
   } catch (error) {
-    const detail =
-      error instanceof Error ? error.message : String(error) || t('common.toast.saveFailed')
+    const detail = formatErrorMessage(error, t('common.toast.saveFailed'))
     toast.add({ severity: 'error', summary: t('common.toast.error'), detail, life: 3200 })
   } finally {
     saving.value = false
@@ -837,8 +837,7 @@ onMounted(() => {
                   {{ t('notify.preview.none') }}
                 </div>
                 <div v-for="[key, value] in previewHeaders" :key="key" class="font-mono">
-                  <span class="text-slate-500 dark:text-slate-400">{{ key }}</span
-                  >:
+                  <span class="text-slate-500 dark:text-slate-400">{{ key }}</span>:
                   <span class="text-slate-700 dark:text-slate-200">{{
                     value || t('common.status.empty')
                   }}</span>

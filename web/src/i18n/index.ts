@@ -3,7 +3,6 @@ import zhCN from './locales/zh-CN'
 import enUS from './locales/en-US'
 
 export type AppLocale = 'zh-CN' | 'en-US'
-export const SUPPORTED_LOCALES: ReadonlyArray<AppLocale> = ['zh-CN', 'en-US']
 
 export function detectLocale(): AppLocale {
   try {

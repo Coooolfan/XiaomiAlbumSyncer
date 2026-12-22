@@ -37,6 +37,11 @@ sa-token:
 xiaomi:
   api:
     base-url: ${XIAOMI_API_BASE_URL:https://i.mi.com}
+    passport-base-url: ${XIAOMI_PASSPORT_BASE_URL:https://account.xiaomi.com}
+    push-host: ${XIAOMI_PUSH_HOST:app.chat.xiaomi.net}
+    push-port: ${XIAOMI_PUSH_PORT:5170}
+    push-tls: ${XIAOMI_PUSH_TLS:true}
+    push-debounce-ms: ${XIAOMI_PUSH_DEBOUNCE_MS:5000}
 
 icloud:
   api:

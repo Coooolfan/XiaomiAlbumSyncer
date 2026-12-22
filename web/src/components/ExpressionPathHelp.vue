@@ -12,14 +12,12 @@
         </template>
       </i18n-t>
       <ul class="list-disc list-inside space-y-1.5 pl-1 text-[13px]">
-        <i18n-t keypath="help.expression.fallbackNote" tag="li">
-          <template #field>
-            <code class="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs font-mono">{{
-              t('cronform.field.targetPath')
-            }}</code>
-          </template>
-        </i18n-t>
-        <i18n-t keypath="help.expression.overrideNote" tag="li">
+        <i18n-t
+          v-for="noteKey in ['fallbackNote', 'overrideNote']"
+          :key="noteKey"
+          :keypath="`help.expression.${noteKey}`"
+          tag="li"
+        >
           <template #field>
             <code class="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs font-mono">{{
               t('cronform.field.targetPath')
@@ -41,115 +39,13 @@
           </h4>
           <div class="grid grid-cols-2 gap-2.5 text-[13px]">
             <div
+              v-for="token in basicTokens"
+              :key="token"
               class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
             >
-              <div class="font-mono text-blue-600 mb-0.5">${album}</div>
+              <div class="font-mono text-blue-600 mb-0.5">{{ '${' + token + '}' }}</div>
               <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.album') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${fileName}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.fileName') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${fileStem}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.fileStem') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${fileExt}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.fileExt') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${assetType}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.assetType') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${recordingTypeId}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.recordingTypeId') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${recordingType}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.recordingType') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${title}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.title') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${assetId}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.assetId') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${size}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.size') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${checksum}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.checksum') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${crontabName}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.crontabName') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${crontabId}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.crontabId') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${historyId}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.historyId') }}
+                {{ t(`help.expression.token.${token}`) }}
               </div>
             </div>
           </div>
@@ -161,65 +57,34 @@
           </h4>
           <div class="grid grid-cols-2 gap-2.5 text-[13px]">
             <div
+              v-for="item in patternTokens"
+              :key="item.key"
               class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800 col-span-2"
             >
-              <div class="font-mono text-purple-600 mb-0.5">${taken_&lt;pattern&gt;}</div>
+              <div class="font-mono text-purple-600 mb-0.5">{{ item.label }}</div>
               <i18n-t
-                keypath="help.expression.token.takenPattern"
+                :keypath="`help.expression.token.${item.key}`"
                 tag="div"
                 class="text-slate-500 dark:text-slate-400 text-[13px]"
               >
-                <template #example>${taken_yyyy-MM}</template>
+                <template #example>{{ item.example }}</template>
               </i18n-t>
             </div>
             <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800 col-span-2"
-            >
-              <div class="font-mono text-purple-600 mb-0.5">${download_&lt;pattern&gt;}</div>
-              <i18n-t
-                keypath="help.expression.token.downloadPattern"
-                tag="div"
-                class="text-slate-500 dark:text-slate-400 text-[13px]"
-              >
-                <template #example>${download_yyyyMMdd}</template>
-              </i18n-t>
-            </div>
-            <div
+              v-for="token in epochTokens"
+              :key="token"
               class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
             >
-              <div class="font-mono text-blue-600 mb-0.5">${takenEpochMillis}</div>
+              <div class="font-mono text-blue-600 mb-0.5">{{ '${' + token + '}' }}</div>
               <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.takenEpochMillis') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${downloadEpochMillis}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.downloadEpochMillis') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${takenEpochSeconds}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.takenEpochSeconds') }}
-              </div>
-            </div>
-            <div
-              class="p-2 bg-slate-50 dark:bg-slate-900/40 rounded border border-slate-100 dark:border-slate-800"
-            >
-              <div class="font-mono text-blue-600 mb-0.5">${downloadEpochSeconds}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[13px]">
-                {{ t('help.expression.token.downloadEpochSeconds') }}
+                {{ t(`help.expression.token.${token}`) }}
               </div>
             </div>
           </div>
         </div>
       </div>
     </div>
+
     <div class="space-y-2">
       <h3 class="font-medium text-slate-900 dark:text-slate-100">
         {{ t('help.expression.tipsTitle') }}
@@ -240,33 +105,18 @@
         </i18n-t>
       </ul>
     </div>
+
     <div class="space-y-2">
       <h3 class="font-medium text-slate-900 dark:text-slate-100">
         {{ t('help.expression.examplesTitle') }}
       </h3>
       <div class="space-y-3 text-[13px]">
-        <div>
+        <div v-for="example in examples" :key="example.key">
           <div class="text-slate-500 dark:text-slate-400 mb-1">
-            {{ t('help.expression.examples.albumMonth') }}
+            {{ t(`help.expression.examples.${example.key}`) }}
           </div>
           <code class="block w-full bg-slate-800 text-slate-200 p-2 rounded break-all">
-            /data/${album}/${download_YYYYMM}/${fileName}
-          </code>
-        </div>
-        <div>
-          <div class="text-slate-500 dark:text-slate-400 mb-1">
-            {{ t('help.expression.examples.typeDate') }}
-          </div>
-          <code class="block w-full bg-slate-800 text-slate-200 p-2 rounded break-all">
-            /data/${assetType}/${taken_yyyy/MM}/${fileStem}.${fileExt}
-          </code>
-        </div>
-        <div>
-          <div class="text-slate-500 dark:text-slate-400 mb-1">
-            {{ t('help.expression.examples.audioKeepName') }}
-          </div>
-          <code class="block w-full bg-slate-800 text-slate-200 p-2 rounded break-all">
-            Recordings/${fileName}
+            {{ example.code }}
           </code>
         </div>
       </div>
@@ -278,4 +128,39 @@
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
+
+const basicTokens = [
+  'album',
+  'fileName',
+  'fileStem',
+  'fileExt',
+  'assetType',
+  'recordingTypeId',
+  'recordingType',
+  'title',
+  'assetId',
+  'size',
+  'checksum',
+  'crontabName',
+  'crontabId',
+  'historyId',
+] as const
+
+const patternTokens = [
+  { key: 'takenPattern', label: '${taken_<pattern>}', example: '${taken_yyyy-MM}' },
+  { key: 'downloadPattern', label: '${download_<pattern>}', example: '${download_yyyyMMdd}' },
+] as const
+
+const epochTokens = [
+  'takenEpochMillis',
+  'downloadEpochMillis',
+  'takenEpochSeconds',
+  'downloadEpochSeconds',
+] as const
+
+const examples = [
+  { key: 'albumMonth', code: '/data/${album}/${download_YYYYMM}/${fileName}' },
+  { key: 'typeDate', code: '/data/${assetType}/${taken_yyyy/MM}/${fileStem}.${fileExt}' },
+  { key: 'audioKeepName', code: 'Recordings/${fileName}' },
+] as const
 </script>

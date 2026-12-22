@@ -1,10 +1,8 @@
-import { createJiti } from 'jiti'
 import { createI18n } from 'vue-i18n'
 
-const jiti = createJiti(import.meta.url)
 const [{ default: zhCN }, { default: enUS }] = await Promise.all([
-  jiti.import('../src/i18n/locales/zh-CN.ts'),
-  jiti.import('../src/i18n/locales/en-US.ts'),
+  import('../src/i18n/locales/zh-CN.ts'),
+  import('../src/i18n/locales/en-US.ts'),
 ])
 
 const locales = {

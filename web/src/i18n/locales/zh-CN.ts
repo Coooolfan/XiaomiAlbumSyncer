@@ -149,6 +149,8 @@ export default {
     },
     status: {
       completed: '完成',
+      partial: '部分完成',
+      failed: '失败',
       running: '进行中',
       terminated: '终止',
       unknown: '未知',
@@ -163,6 +165,7 @@ export default {
       skipExisting: '跳过已存在',
       rewriteFsTime: '重写文件时间',
       sha1: 'SHA1 校验',
+      cloudEvents: '云端事件',
     },
     row: {
       toggleHintEnabled: '已启用，点击禁用',
@@ -191,6 +194,7 @@ export default {
       noHistory: '暂无历史',
       checks: '{n} 次检查',
       assets: '{n} 个资产',
+      assetsProgress: '{success}/{total} 成功',
       justNow: '刚刚',
       minutesAgo: '{n} 分钟前',
       hoursAgo: '{n} 小时前',
@@ -317,7 +321,6 @@ export default {
     },
     badge: {
       recommended: '推荐',
-      beta: 'Beta',
     },
     title: {
       create: '创建计划任务',
@@ -392,6 +395,8 @@ export default {
       downloadAudios: '下载录音',
       notify: '发送通知',
       enabled: '定时触发',
+      subscribeCloudEvents: '云端事件触发',
+      subscribeCloudEventsHint: '相册变动时即时触发同步，定时计划兜底（不含录音与共享）',
     },
     notice: {
       text: '不同计划任务的{records}{independent}，{impact}。即使是{sameAsset}，在不同计划任务中，其{status}也会{judged}。',
@@ -411,6 +416,7 @@ export default {
       syncModeTimelineHint: '通过对比上一次同步的相册时间线，将获取范围限定为存在变动的日期。',
       syncModeCursorHint:
         '从上次同步位点读取变化记录，支持断点续拉；首次同步或位点失效时自动建立全量基线。',
+      recordingFullOnlyHint: '包含录音相册仅支持全量刷新，如需增量同步建议单独建任务。',
       rewriteExifTime: '填充 EXIF 时间',
       rewriteExifTimeHint: '将云端记录的资产时间写入 EXIF，仅在文件缺少 EXIF 时间时生效。',
       skipExistingFile: '跳过已存在文件',

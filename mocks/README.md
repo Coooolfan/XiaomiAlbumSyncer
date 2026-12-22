@@ -8,8 +8,11 @@
 ```bash
 go run ./cmd/mocks \
   --listen 127.0.0.1:18080 \
+  --push-listen 127.0.0.1:15170 \
   --scenario ./scenarios/default.json
 ```
+
+`--push-listen` 为可选参数，开启后启动 MiPush TCP 二进制协议模拟服务，并在 `/_control/v1/mutations` 产生相册变更时自动推送 `micloud.gallery.sync` 水位事件。
 
 也可以使用容器：
 
@@ -21,6 +24,10 @@ docker compose up --build
 
 ```bash
 XIAOMI_API_BASE_URL=http://127.0.0.1:18080
+XIAOMI_PASSPORT_BASE_URL=http://127.0.0.1:18080
+XIAOMI_PUSH_HOST=127.0.0.1
+XIAOMI_PUSH_PORT=15170
+XIAOMI_PUSH_TLS=false
 ```
 
 默认小米账号为 `mock-user` / `mock-pass-token`。生产环境仍使用项目原有的 `https://i.mi.com` 默认值。

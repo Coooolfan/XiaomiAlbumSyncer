@@ -16,4 +16,5 @@ export interface CrontabConfig {
     readonly fileTimeWorkers: number;
     readonly downloadAudios: boolean;
     readonly notify: boolean;
+    readonly subscribeCloudEvents: boolean;
 }

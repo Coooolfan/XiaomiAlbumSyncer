@@ -46,7 +46,7 @@ class CrontabConfigCasesTest {
 
     @Test
     fun generatorCoversFullCartesianProduct() {
-        assertEquals(186624, CrontabConfigCases.total)
+        assertEquals(559872, CrontabConfigCases.total)
 
         val seen = HashSet<String>()
         var count = 0
@@ -59,7 +59,7 @@ class CrontabConfigCasesTest {
             count += 1
         }
         assertEquals(CrontabConfigCases.total, count)
-        assertEquals(186624, seen.size)
+        assertEquals(559872, seen.size)
     }
 
     @Test

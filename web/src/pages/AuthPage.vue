@@ -11,6 +11,7 @@ import { storeToRefs } from 'pinia'
 import { api } from '../ApiInstance'
 import { isWebAuthnSupported, hasAvailablePasskeys, authenticateWithPasskey } from '@/utils/passkey'
 import { usePreferencesStore } from '@/stores/preferences'
+import { formatErrorMessage } from '@/utils/error'
 import type { AppLocale } from '@/i18n'
 
 const router = useRouter()
@@ -60,7 +61,7 @@ async function checkInit() {
   } catch (e) {
     // 后端未准备好或接口异常时，默认为未初始化，允许用户设置密码
     isInit.value = false
-    errorMsg.value = e instanceof Error ? e.message : String(e)
+    errorMsg.value = formatErrorMessage(e)
   } finally {
     checkingInit.value = false
   }
@@ -95,7 +96,7 @@ async function handlePasswordSubmit() {
     router.replace('/dashboard/schedule')
   } catch (e) {
     console.error('Auth error:', e)
-    const msg = e instanceof Error ? e.message : String(e)
+    const msg = formatErrorMessage(e)
     if (msg.includes('Auth failed')) {
       errorMsg.value = t('auth.error.wrongPassword')
     } else {
@@ -115,7 +116,7 @@ async function handlePasskeyLogin() {
     router.replace('/dashboard/schedule')
   } catch (e) {
     console.error('Passkey auth error:', e)
-    const msg = e instanceof Error ? e.message : String(e)
+    const msg = formatErrorMessage(e)
     if (msg.includes('The operation either timed out or was not allowed')) {
       errorMsg.value = t('auth.error.passkeyCancelled')
     } else if (msg.includes('No Passkey registered')) {

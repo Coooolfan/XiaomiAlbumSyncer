@@ -1,7 +1,6 @@
 import type { NotifyConfig } from '@/__generated/model/static'
 
 export type NotifyPresetMode = 'serverchanTurbo' | 'serverchan3' | 'custom'
-export type NotifyPresetType = 'serverchanTurbo' | 'serverchan3'
 
 export interface NotifyDraft {
   url: string

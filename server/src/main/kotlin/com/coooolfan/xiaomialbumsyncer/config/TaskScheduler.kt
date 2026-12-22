@@ -35,6 +35,14 @@ class TaskScheduler(
 
     private val log = LoggerFactory.getLogger(this.javaClass)
     private val runningCrontabs: MutableSet<Long> = Collections.synchronizedSet(mutableSetOf())
+    private val pendingCloudReruns: MutableSet<Long> = Collections.synchronizedSet(mutableSetOf())
+
+    @Volatile
+    private var cloudRerunHandler: ((Long) -> Unit)? = null
+
+    fun setCloudRerunHandler(handler: ((Long) -> Unit)?) {
+        cloudRerunHandler = handler
+    }
 
     /** 初始化并注册所有启用的定时任务
      * 该方法在应用启动时执行一次，也可以重复调用以重新载入所有任务
@@ -110,15 +118,27 @@ class TaskScheduler(
      */
     fun executeCrontab(crontab: Crontab, async: Boolean = true) {
         if (async) {
-            thread.execute { executeWithGuard(crontab) }
+            thread.execute { executeWithGuard(crontab, rerunIfBusy = false) }
         } else {
-            executeWithGuard(crontab)
+            executeWithGuard(crontab, rerunIfBusy = false)
         }
     }
 
-    private fun executeWithGuard(crontab: Crontab) {
+    /**
+     * 触发执行并在任务运行中时登记待补跑，供云端事件推送等异步触发源调用。
+     */
+    fun triggerOrScheduleRerun(crontab: Crontab) {
+        thread.execute { executeWithGuard(crontab, rerunIfBusy = true) }
+    }
+
+    private fun executeWithGuard(crontab: Crontab, rerunIfBusy: Boolean) {
         if (!runningCrontabs.add(crontab.id)) {
-            log.warn("定时任务[${crontab.id}:${crontab.name}]正在运行中，跳过本次执行")
+            if (rerunIfBusy) {
+                pendingCloudReruns.add(crontab.id)
+                log.info("定时任务[{}:{}]正在运行中，已登记待本轮结束后补跑", crontab.id, crontab.name)
+            } else {
+                log.warn("定时任务[{}:{}]正在运行中，跳过本次执行", crontab.id, crontab.name)
+            }
             return
         }
         try {
@@ -127,6 +147,10 @@ class TaskScheduler(
             }
         } finally {
             runningCrontabs.remove(crontab.id)
+            if (pendingCloudReruns.remove(crontab.id)) {
+                log.info("定时任务[{}:{}]本轮执行完成，触发挂起的补检", crontab.id, crontab.name)
+                cloudRerunHandler?.invoke(crontab.id)
+            }
         }
     }
 

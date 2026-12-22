@@ -1,7 +1,7 @@
 package com.coooolfan.xiaomialbumsyncer.icloud
 
+import com.coooolfan.xiaomialbumsyncer.utils.kotlinObjectMapper
 import com.fasterxml.jackson.annotation.JsonPropertyOrder
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 
 /** 图库中的相册或系统集合；查询条件由集合标识决定。 */
@@ -34,10 +34,9 @@ data class ICloudAlbumKey(val zone: String, val albumId: String) {
         else -> null
     }
 
-    fun encode(): String = mapper.writeValueAsString(this)
+    fun encode(): String = kotlinObjectMapper.writeValueAsString(this)
 
     companion object {
-        private val mapper = jacksonObjectMapper()
-        fun decode(value: String): ICloudAlbumKey = mapper.readValue(value)
+        fun decode(value: String): ICloudAlbumKey = kotlinObjectMapper.readValue(value)
     }
 }

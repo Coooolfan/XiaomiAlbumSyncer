@@ -42,4 +42,6 @@ data class CrontabConfig(
     val downloadAudios: Boolean = true,
 
     val notify: Boolean = true,
+
+    val subscribeCloudEvents: Boolean = false,
 )

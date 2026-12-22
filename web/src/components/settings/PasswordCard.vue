@@ -7,6 +7,7 @@ import Dialog from 'primevue/dialog'
 import SettingSection from '@/components/settings/SettingSection.vue'
 import { useToast } from 'primevue/usetoast'
 import { api } from '@/ApiInstance'
+import { formatErrorMessage } from '@/utils/error'
 
 const oldPassword = ref('')
 const newPassword = ref('')
@@ -59,7 +60,7 @@ async function onUpdatePassword() {
     newPassword.value = ''
     confirmPassword.value = ''
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e) || t('settings.password.updateFailed')
+    const detail = formatErrorMessage(e, t('settings.password.updateFailed'))
     toast.add({ severity: 'error', summary: t('common.toast.error'), detail, life: 3000 })
   } finally {
     updatingPassword.value = false

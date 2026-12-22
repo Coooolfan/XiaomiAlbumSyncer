@@ -7,6 +7,7 @@ import Skeleton from 'primevue/skeleton'
 import SettingSection from '@/components/settings/SettingSection.vue'
 import { useToast } from 'primevue/usetoast'
 import { api } from '@/ApiInstance'
+import { formatErrorMessage } from '@/utils/error'
 
 const exifToolPath = ref('')
 const loadingConfig = ref(false)
@@ -57,7 +58,7 @@ async function onUpdateSystemConfig() {
       life: 2000,
     })
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e) || t('common.toast.saveFailed')
+    const detail = formatErrorMessage(e, t('common.toast.saveFailed'))
     toast.add({ severity: 'error', summary: t('common.toast.error'), detail, life: 3000 })
   } finally {
     savingConfig.value = false

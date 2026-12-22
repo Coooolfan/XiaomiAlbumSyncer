@@ -6,8 +6,8 @@
 
 ## 结论
 
-- `/gallery/allitems` 提供相册级增量拉取流：水位游标 + 分页 + 追平标记，记录粒度到单条资产；
-- `/gallery/album/full` 一次返回全部相册及其当前水位（`incrementalTag`），充当库级变更预检；
+- `/gallery/allitems` 提供实时增量拉取流：`groupId=<albumId>` 按单相册拉流，`groupId=0` 提供全库跨相册单流（包含系统相册、用户相册与隐私相册，记录携带 `groupId`）；
+- `/gallery/album/full` 一次返回全部相册摘要（含 `totalImageCount`），但 `incrementalTag` 在服务端存在异步缓存延迟，仅用于更新相册计数而不作为同步门禁；
 - `/gallery/deleted_v2` 提供库级删除记录流：被删资产以完整记录 + `deleteTime` 形式持久保留在回收站，按 `maxTag` 游标倒序翻页；
 - `allitems` 流中删除墓碑仅短暂可见（删除后窗口期内出现 `status:"deleted"` 记录，随后被压实移除），可靠的删除数据源是 `deleted_v2`；
 - 本项目定位为归档，云端删除不向本地传导，`deleted_v2` 仅作能力备查，不纳入同步流程；
@@ -15,7 +15,7 @@
 
 ## 接口定义
 
-### GET /gallery/album/full —— 相册枚举与水位预检
+### GET /gallery/album/full —— 相册摘要快照（仅计数，不作同步门禁）
 
 每次返回全量相册快照，无分页、无游标参数。覆盖系统相册、用户相册与隐藏相册。
 
@@ -33,7 +33,7 @@
 | `lastUpdateTime` | number | 毫秒时间戳 |
 | `createTime` / `userId` / `description` / `thumbnailUrls` | — | 元数据 |
 
-用途：每轮同步执行一次，与本地持久化水位比对，筛出发生变化的相册；快照 diff 检测相册新建与删除。
+用途：仅用于尽力刷新相册资产总数（`totalImageCount`）。实测该接口存在服务端异步缓存延迟（可达数十分钟至数小时），不可作为位点同步或云端推送的变更门禁。
 
 ### GET /gallery/allitems —— 相册增量拉取流
 
@@ -41,8 +41,8 @@
 
 | 参数 | 必填 | 说明 |
 |---|---|---|
-| `groupId` | 是 | 相册 ID（`albumId`），按相册隔离 |
-| `tag` | 是 | 水位下界（独占）。`0` = 从头部全量回放 |
+| `groupId` | 是 | 相册 ID（`albumId`）；传 `0` 表示全库跨相册实时增量流 |
+| `tag` | 是 | 水位下界（包含，`>=`）。`0` = 从头部全量回放；追平时服务端返回 `lastTag + 1` |
 | `limit` | 否 | 每页条数，服务端实际上限约 60 |
 | `simpleResult` | 否 | `true` 时每条仅返回 `fileName`/`id`/`tag`，用于轻量探测 |
 | `ts` | 否 | 毫秒时间戳（防缓存） |
@@ -90,7 +90,7 @@
 ### 已知限制
 
 - **墓碑双轨**：删除事件在 `allitems` 中仅短暂可见，可靠数据源是 `deleted_v2`；`deleted_v2` 覆盖回收站（软删除），永久清除（purged）是否产生记录未验证；
-- **无全库单流**：资产增量必须按相册遍历；`deleted_v2` 为库级单流，删除拉取无需按相册拆分；
+- **全库单流**：`groupId=0` 支持跨全部相册的单流增量拉取（`simpleResult=false` 时每条记录自带 `groupId`，系统相册为数字、用户相册为字符串）；翻页区间若存在被压实记录可能出现 `content=[]` 且 `lastPage=false`，需以 `lastPage=true` 终止；
 - 次级游标参数（`syncInfo`/`syncExtraInfo` 等）不被 `allitems` 接受；
 - 相册 `status` 的枚举含义未完全确认（正常=1），删除中的相册表现为从列表消失还是状态置位未验证。
 
@@ -106,7 +106,7 @@
 
 | 维度 | 现有实现（`refreshAssetsByDiffTimeline`） | Web 增量流 |
 |---|---|---|
-| 预检成本 | 每个相册一次 timeline 请求 | 一次 `album/full` 覆盖全部相册 |
+| 预检成本 | 每个相册一次 timeline 请求 | 一次 `allitems(groupId=0)` 全库实时流覆盖全部已选相册 |
 | 增量粒度 | 天级（count 变化的天整体重拉） | 记录级（仅变更条目） |
 | 删除感知 | 无（只处理 count 增加的天） | 归档场景不需要；`deleted_v2` 可提供删除记录备查 |
 | 盲区 | 同日删一加一、纯元数据修改会漏 | 水位推进覆盖全部变更类型 |
@@ -142,11 +142,10 @@
 
 ### 每轮同步流程
 
-1. 请求 `album/full`，逐个比较相册的 `incrementalTag` 与本地 `syncTag`；相等时跳过该相册；
-2. 对每个需要更新的相册，以本地 `syncTag` 为起点循环调用 `allitems`（`simpleResult=false`），对 `content` 中 `status` 为 `"custom"` 的记录按 `id` UPSERT（不记录 per-asset 位点），每页提交后更新 `albumSyncCursors`，直至 `lastPage`；
-   - 新相册 / 位点缺失：起点为 `0`，即全量回放；
-   - 位点被服务端拒绝（失效/参数错误）：清空该相册位点，本轮内以 `tag=0` 自动重置重放，不中断运行；
-3. 各相册流顺序拉取，不并发；
+1. 尽力请求 `album/full` 刷新相册总张数（失败或滞后均不阻塞）；
+2. 对尚无本地位点的新相册，分别以 `groupId=<albumId>&tag=0` 回放全量并提交每页位点；
+3. 对已有本地位点的相册，取其最小基线位点，调用 `allitems(groupId=0, tag=minCursor, simpleResult=false)` 一条全库实时流翻页追平至 `lastPage`，按已选相册过滤 `status == "custom"` 资产入库，并将已选相册位点单调推进到最新全局 `syncTag`；
+   - 起始位点被服务端拒绝（失效/参数错误）：自动回退各相册以 `tag=0` 独立全量重放，不中断运行；
 4. 全部相册追到 `lastPage` 后置位完成标记，进入下游流水线；下载、校验、EXIF、文件时间等阶段不变。
 
 ### 边界

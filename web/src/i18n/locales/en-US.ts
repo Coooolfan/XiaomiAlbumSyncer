@@ -152,6 +152,8 @@ const messages: typeof zh = {
     },
     status: {
       completed: 'Completed',
+      partial: 'Partial',
+      failed: 'Failed',
       running: 'Running',
       terminated: 'Terminated',
       unknown: 'Unknown',
@@ -166,6 +168,7 @@ const messages: typeof zh = {
       skipExisting: 'Skip existing',
       rewriteFsTime: 'Rewrite file time',
       sha1: 'SHA1 check',
+      cloudEvents: 'Cloud events',
     },
     row: {
       toggleHintEnabled: 'Enabled, click to disable',
@@ -194,6 +197,7 @@ const messages: typeof zh = {
       noHistory: 'No history',
       checks: '1 check | {n} checks',
       assets: '1 asset | {n} assets',
+      assetsProgress: '{success}/{total} succeeded',
       justNow: 'just now',
       minutesAgo: '1 minute ago | {n} minutes ago',
       hoursAgo: '1 hour ago | {n} hours ago',
@@ -322,7 +326,6 @@ const messages: typeof zh = {
     },
     badge: {
       recommended: 'Recommended',
-      beta: 'Beta',
     },
     title: {
       create: 'Create scheduled task',
@@ -398,6 +401,8 @@ const messages: typeof zh = {
       downloadAudios: 'Download recordings',
       notify: 'Send notifications',
       enabled: 'Scheduled trigger',
+      subscribeCloudEvents: 'Cloud event trigger',
+      subscribeCloudEventsHint: 'Syncs immediately on album changes; Cron remains fallback.',
     },
     notice: {
       text: '{records} are {independent} and {impact} across scheduled tasks. Even for the {sameAsset}, its {status} is {judged} in each task.',
@@ -418,6 +423,8 @@ const messages: typeof zh = {
         'Compares the album timeline from the previous sync and only fetches assets on dates that changed.',
       syncModeCursorHint:
         'Read changes from the previous sync cursor with resume support. The first sync or an invalid cursor builds a full baseline.',
+      recordingFullOnlyHint:
+        'Tasks with recordings only support full refresh. Split recordings into a separate task for incremental sync.',
       rewriteExifTime: 'Fill EXIF time',
       rewriteExifTimeHint:
         'Writes the asset time recorded in the cloud into EXIF, only when the file has no EXIF time.',

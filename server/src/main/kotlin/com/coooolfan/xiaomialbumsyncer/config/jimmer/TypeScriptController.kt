@@ -17,14 +17,13 @@ class TypeScriptController(private val properties: JimmerProperties) {
 
         val metadata = Metadata().create(true, null, null)
 
-        val ts: JimmerProperties.Client.TypeScript = properties.ts
         val tsCtx = TypeScriptContext(
             metadata,
-            ts.getIndent(),
-            ts.isMutable(),
-            ts.getApiName(),
-            ts.getNullRenderMode(),
-            ts.isEnumTsStyle()
+            properties.tsIndent,
+            properties.tsMutable,
+            properties.tsApiName,
+            properties.tsNullRenderMode,
+            properties.tsEnumTsStyle
         )
         // 创建临时文件
         val tempFile = File.createTempFile("typescript-api", ".zip")

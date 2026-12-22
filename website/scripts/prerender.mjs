@@ -108,6 +108,27 @@ function renderDocument({ appHtml, seo }, clientEntry) {
 `
 }
 
+function renderRedirectHtml(seo, targetHref, redirectScript) {
+  const escapedHref = escapeHtml(targetHref)
+  return `<!doctype html>
+<html lang="${escapeHtml(seo.lang)}">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${escapeHtml(seo.title)}</title>
+    <meta data-xas-seo="description" name="description" content="${escapeHtml(seo.description)}">
+    <meta data-xas-seo="robots" name="robots" content="${escapeHtml(seo.robots ?? 'noindex')}">
+    <link data-xas-seo="canonical" rel="canonical" href="${escapeHtml(seo.canonical)}">
+    <meta http-equiv="refresh" content="0; url=${escapedHref}">
+    ${redirectScript}
+  </head>
+  <body>
+    <p>Redirecting to <a href="${escapedHref}">${escapedHref}</a>...</p>
+  </body>
+</html>
+`
+}
+
 function renderDocsIndexDocument(page) {
   const detectScript = `<script>
       (function () {
@@ -121,43 +142,15 @@ function renderDocsIndexDocument(page) {
       })()
     </script>`
 
-  return `<!doctype html>
-<html lang="${escapeHtml(page.seo.lang)}">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${escapeHtml(page.seo.title)}</title>
-    <meta data-xas-seo="description" name="description" content="${escapeHtml(page.seo.description)}">
-    <meta data-xas-seo="robots" name="robots" content="${escapeHtml(page.seo.robots ?? 'noindex')}">
-    <link data-xas-seo="canonical" rel="canonical" href="${escapeHtml(page.seo.canonical)}">
-    <meta http-equiv="refresh" content="0; url=${escapeHtml(page.defaultHref)}">
-    ${detectScript}
-  </head>
-  <body>
-    <p>Redirecting to <a href="${escapeHtml(page.defaultHref)}">${escapeHtml(page.defaultHref)}</a>...</p>
-  </body>
-</html>
-`
+  return renderRedirectHtml(page.seo, page.defaultHref, detectScript)
 }
 
 function renderRedirectDocument(page) {
-  return `<!doctype html>
-<html lang="${escapeHtml(page.seo.lang)}">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${escapeHtml(page.seo.title)}</title>
-    <meta data-xas-seo="description" name="description" content="${escapeHtml(page.seo.description)}">
-    <meta data-xas-seo="robots" name="robots" content="${escapeHtml(page.seo.robots ?? 'noindex')}">
-    <link data-xas-seo="canonical" rel="canonical" href="${escapeHtml(page.seo.canonical)}">
-    <meta http-equiv="refresh" content="0; url=${escapeHtml(page.redirectTo)}">
-    <script>window.location.replace(${JSON.stringify(page.redirectTo)})</script>
-  </head>
-  <body>
-    <p>Redirecting to <a href="${escapeHtml(page.redirectTo)}">${escapeHtml(page.redirectTo)}</a>...</p>
-  </body>
-</html>
-`
+  return renderRedirectHtml(
+    page.seo,
+    page.redirectTo,
+    `<script>window.location.replace(${JSON.stringify(page.redirectTo)})</script>`,
+  )
 }
 
 function resolveOutputFile(pathname) {

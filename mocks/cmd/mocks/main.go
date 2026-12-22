@@ -16,6 +16,7 @@ import (
 
 func main() {
 	listen := flag.String("listen", "127.0.0.1:18080", "HTTP listen address")
+	pushListen := flag.String("push-listen", "", "optional MiPush TCP listen address (e.g. 127.0.0.1:15170)")
 	scenarioPath := flag.String("scenario", "", "scenario JSON path; built-in scenario is used when empty")
 	publicURL := flag.String("public-url", "", "public base URL used in redirects and signed URLs")
 	flag.Parse()
@@ -29,7 +30,17 @@ func main() {
 		log.Fatalf("initialize scenario: %v", err)
 	}
 
-	handler := mock.NewServer(state, *publicURL)
+	var pushHub *mock.PushHub
+	if *pushListen != "" {
+		pushHub = mock.NewPushHub(state)
+		actualAddr, err := pushHub.Listen(*pushListen)
+		if err != nil {
+			log.Fatalf("listen push: %v", err)
+		}
+		log.Printf("mocks mipush listening on tcp://%s", actualAddr)
+	}
+
+	handler := mock.NewServerWithPush(state, *publicURL, pushHub)
 	server := &http.Server{
 		Addr:              *listen,
 		Handler:           handler,
@@ -47,6 +58,11 @@ func main() {
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
 
+	if pushHub != nil {
+		if err := pushHub.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "push shutdown: %v\n", err)
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := server.Shutdown(ctx); err != nil {

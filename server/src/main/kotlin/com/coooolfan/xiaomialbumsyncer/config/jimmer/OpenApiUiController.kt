@@ -4,8 +4,8 @@ import org.noear.solon.annotation.Controller
 import org.noear.solon.annotation.Mapping
 import org.noear.solon.annotation.Param
 import org.noear.solon.core.handle.Context
-import java.io.UnsupportedEncodingException
 import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 
 @Controller
@@ -20,22 +20,18 @@ class OpenApiUiController(private val properties: JimmerProperties) {
     }
 
     private fun html(groups: String?): String {
-        var refPath = properties.client.getOpenapi().getRefPath()
-        val resource = if (refPath != null && !refPath.isEmpty()) indexHtmlTemplate else noApiHtml
-        if (groups != null && !groups.isEmpty()) {
-            try {
-                refPath += "?groups=" + URLEncoder.encode(groups, "utf-8")
-            } catch (ex: UnsupportedEncodingException) {
-                throw AssertionError("Internal bug: utf-8 is not supported")
-            }
+        val refPath = if (!groups.isNullOrEmpty()) {
+            "${properties.openApiRefPath}?groups=${URLEncoder.encode(groups, StandardCharsets.UTF_8)}"
+        } else {
+            properties.openApiRefPath
         }
-        return resource.replace("\r\n", "\n") // Normalize line endings to LF
+        return indexHtmlTemplate.replace("\r\n", "\n") // Normalize line endings to LF
             .replace(
                 $$"${openapi.css}", "https://unpkg.com/swagger-ui-dist@5.32.15/swagger-ui.css"
             ).replace(
                 $$"${openapi.js}", "https://unpkg.com/swagger-ui-dist@5.32.15/swagger-ui-bundle.js"
             ).replace(
-                $$"${openapi.refPath}", refPath!!
+                $$"${openapi.refPath}", refPath
             )
     }
 
@@ -67,18 +63,5 @@ class OpenApiUiController(private val properties: JimmerProperties) {
         </script>
         </body>
         </html>
-    """.trimIndent()
-
-    private val noApiHtml = """
-        <!DOCTYPE html>
-        <html lang="en">
-        <head>
-        </head>
-        <body>
-            <div style="font-size:2rem;text-align:center">
-                Cannot view API because `jimmer.client.openapi.path` is unspecified
-            </div>
-        </body>
-        <html>
     """.trimIndent()
 }

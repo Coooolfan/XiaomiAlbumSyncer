@@ -14,26 +14,26 @@
   },
   "dependencies": {
     "@mdx-js/rollup": "^3.1.1",
-    "i18next": "26.4.2",
-    "lucide-react": "^1.51.0",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
-    "react-i18next": "17.0.15",
-    "react-router-dom": "^7.18.4",
+    "i18next": "27.2.15",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-i18next": "18.0.4",
+    "react-router-dom": "^7.18.8",
     "rehype-slug": "^6.0.0",
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@shikijs/rehype": "^4.5.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@types/node": "24.13.3",
-    "@types/react": "^19.3.0",
+    "@shikijs/rehype": "^4.6.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "24.19.5",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.1",
-    "rollup": "^4.64.0",
-    "tailwindcss": "^4.3.3",
-    "typescript": "~6.0.2",
-    "vite": "^8.2.2"
+    "@vitejs/plugin-react": "^6.3.1",
+    "rollup": "^4.71.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.4"
   },
-  "packageManager": "yarn@4.18.0+sha512.fcb8716fe7cd0eece141ffc18b92193a9df9204c1ba83189c288835223fc0bbe64af473bab0d5e9927a7daeb5caf2bb07eb2787cc9338ca040ea125f2a1f2f7e"
+  "packageManager": "yarn@4.19.0"
 }

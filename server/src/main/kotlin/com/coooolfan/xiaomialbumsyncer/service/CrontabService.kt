@@ -6,6 +6,9 @@ import com.coooolfan.xiaomialbumsyncer.controller.CrontabCurrentStats
 import com.coooolfan.xiaomialbumsyncer.controller.CrontabHistoryGroup
 import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabCreateInput
+import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabUpdateInput
+import com.coooolfan.xiaomialbumsyncer.utils.queryFailedDetailsCountByHistoryIds
+import com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager
 import org.babyfish.jimmer.Page
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.babyfish.jimmer.sql.fetcher.Fetcher
@@ -29,19 +32,37 @@ class CrontabService(private val sql: KSqlClient) {
     @Inject
     private lateinit var taskScheduler: TaskScheduler
 
+    @Inject
+    private lateinit var miPushManager: MiPushManager
+
+    internal var onRefreshSchedulers: (reloadJobs: Boolean, reconcilePush: Boolean) -> Unit =
+        { reloadJobs, reconcilePush ->
+            if (reloadJobs) taskScheduler.initJobs()
+            if (reconcilePush) miPushManager.reconcile()
+        }
+
     private val log = LoggerFactory.getLogger(this.javaClass)
 
     fun createCrontab(input: CrontabCreateInput, fetcher: Fetcher<Crontab>): Crontab {
-        validateSyncMode(input.accountId, input.syncMode)
+        val provider = sql.findById(ProviderAccount::class, input.accountId)?.provider
+            ?: throw IllegalArgumentException("账号不存在: ${input.accountId}")
+        validateCrontabOptions(provider, input.syncMode, input.config)
         val execute = sql.saveCommand(input, SaveMode.INSERT_ONLY).execute(fetcher)
-        taskScheduler.initJobs()
+        refreshSchedulers()
         return execute.modifiedEntity
     }
 
-    private fun validateSyncMode(accountId: Long, mode: CrontabSyncMode) {
-        require(mode != CrontabSyncMode.TIMELINE || sql.findById(ProviderAccount::class, accountId)?.provider != CloudProvider.ICLOUD) {
+    private fun validateCrontabOptions(provider: CloudProvider, mode: CrontabSyncMode, config: CrontabConfig) {
+        require(mode != CrontabSyncMode.TIMELINE || provider != CloudProvider.ICLOUD) {
             "iCloud 不支持时间线同步，请选择全量或位点增量"
         }
+        require(!config.subscribeCloudEvents || (provider == CloudProvider.XIAOMI && mode == CrontabSyncMode.CURSOR)) {
+            "云端事件触发仅支持小米云账号的位点增量模式"
+        }
+    }
+
+    private fun refreshSchedulers(reloadJobs: Boolean = true, reconcilePush: Boolean = true) {
+        onRefreshSchedulers(reloadJobs, reconcilePush)
     }
 
     fun queryCrontab(fetcher: Fetcher<Crontab>): List<Crontab> {
@@ -54,7 +75,7 @@ class CrontabService(private val sql: KSqlClient) {
         sql.executeDelete(Crontab::class) {
             where(table.id eq id)
         }
-        taskScheduler.initJobs()
+        refreshSchedulers()
     }
 
     fun clearCrontabHistory(crontabId: Long) {
@@ -80,59 +101,41 @@ class CrontabService(private val sql: KSqlClient) {
             return CrontabCurrentStats(Instant.now())
         }
 
-        val assetCount = sql.createQuery(CrontabHistoryDetail::class) {
+        fun countAtStage(stage: Int): Long? = sql.createQuery(CrontabHistoryDetail::class) {
             where(table.crontabHistoryId eq runningCrontabHistory.id)
-            select(count(table))
-        }.execute().firstOrNull()
-
-        val downloadCompletedCount = sql.createQuery(CrontabHistoryDetail::class) {
-            where(table.crontabHistoryId eq runningCrontabHistory.id)
-            where(table.downloadCompleted eq true)
-            select(count(table))
-        }.execute().firstOrNull()
-
-        val sha1VerifiedCount = sql.createQuery(CrontabHistoryDetail::class) {
-            where(table.crontabHistoryId eq runningCrontabHistory.id)
-            where(table.downloadCompleted eq true)
-            where(table.sha1Verified eq true)
-            select(count(table))
-        }.execute().firstOrNull()
-
-        val exifFilledCount = sql.createQuery(CrontabHistoryDetail::class) {
-            where(table.crontabHistoryId eq runningCrontabHistory.id)
-            where(table.exifFilled eq true)
-            where(table.downloadCompleted eq true)
-            where(table.sha1Verified eq true)
-            select(count(table))
-        }.execute().firstOrNull()
-
-        val fsTimeUpdatedCount = sql.createQuery(CrontabHistoryDetail::class) {
-            where(table.crontabHistoryId eq runningCrontabHistory.id)
-            where(table.fsTimeUpdated eq true)
-            where(table.exifFilled eq true)
-            where(table.downloadCompleted eq true)
-            where(table.sha1Verified eq true)
+            if (stage >= 1) where(table.downloadCompleted eq true)
+            if (stage >= 2) where(table.sha1Verified eq true)
+            if (stage >= 3) where(table.exifFilled eq true)
+            if (stage >= 4) where(table.fsTimeUpdated eq true)
             select(count(table))
         }.execute().firstOrNull()
 
         return CrontabCurrentStats(
             Instant.now(),
-            assetCount,
-            downloadCompletedCount,
-            sha1VerifiedCount,
-            exifFilledCount,
-            fsTimeUpdatedCount,
+            countAtStage(0),
+            countAtStage(1),
+            countAtStage(2),
+            countAtStage(3),
+            countAtStage(4),
         )
     }
 
 
-    fun updateCrontab(crontab: Crontab, fetcher: Fetcher<Crontab>): Crontab {
-        if (org.babyfish.jimmer.ImmutableObjects.isLoaded(crontab, "syncMode")) {
-            val existing = sql.findById(Crontab::class, crontab.id) ?: throw IllegalArgumentException("定时任务不存在")
-            validateSyncMode(existing.accountId, crontab.syncMode)
+    fun updateCrontab(crontabId: Long, input: CrontabUpdateInput, fetcher: Fetcher<Crontab>): Crontab {
+        if (input.syncMode != null || input.config != null) {
+            val existing = sql.findById(CRONTAB_VALIDATION_FETCHER, crontabId)
+                ?: throw IllegalArgumentException("定时任务不存在")
+            validateCrontabOptions(
+                existing.account.provider,
+                input.syncMode ?: existing.syncMode,
+                input.config ?: existing.config,
+            )
         }
-        val execute = sql.saveCommand(crontab, SaveMode.UPDATE_ONLY).execute(fetcher)
-        taskScheduler.initJobs()
+        val execute = sql.saveCommand(input.toEntity { id = crontabId }, SaveMode.UPDATE_ONLY).execute(fetcher)
+        val reloadJobs = input.enabled != null || input.syncMode != null || input.config != null ||
+            input.name != null || input.albumIds != null
+        val reconcilePush = input.enabled != null || input.syncMode != null || input.config != null
+        refreshSchedulers(reloadJobs = reloadJobs, reconcilePush = reconcilePush)
         return execute.modifiedEntity
     }
 
@@ -248,20 +251,14 @@ class CrontabService(private val sql: KSqlClient) {
             throw IllegalArgumentException("定时任务未启用重写Exif时间选项: $crontabId")
         }
 
-        var timeZone: TimeZone?
-        try {
-            timeZone = TimeZone.getTimeZone(ZoneId.of(crontab.config.rewriteExifTimeZone))
+        val timeZone = try {
+            TimeZone.getTimeZone(ZoneId.of(crontab.config.rewriteExifTimeZone))
         } catch (e: Exception) {
             log.error("解析时区失败，填充 EXIF 时间操作将被取消，时区字符串：${crontab.config.rewriteExifTimeZone}")
             throw IllegalArgumentException(
                 "解析时区失败，填充 EXIF 时间操作将被取消，时区字符串：${crontab.config.rewriteExifTimeZone}",
                 e
             )
-        }
-
-        if (timeZone == null) {
-            log.warn("未指定有效的时区，填充 EXIF 时间操作将被取消")
-            throw IllegalArgumentException("未指定有效的时区，填充 EXIF 时间操作将被取消")
         }
 
         val assetPathMap = fetchAssetPathMapBy(crontab.id)
@@ -373,17 +370,23 @@ class CrontabService(private val sql: KSqlClient) {
                 min(table._2),
                 max(table._3),
                 count(table._1),
-                sum(table._4)
+                sum(table._4),
             )
         }.fetchPage(pageIndex, pageSize)
+        val nonEmptyHistoryIds = page.rows
+            .filter { it._4 == 1L && (it._5 ?: 0L) > 0L }
+            .mapNotNull { it._1 }
+        val failedCounts = queryFailedDetailsCountByHistoryIds(sql, nonEmptyHistoryIds)
         return Page(
             page.rows.map {
+                val historyId = it._1 ?: 0
                 CrontabHistoryGroup(
-                    historyId = it._1 ?: 0,
+                    historyId = historyId,
                     startTime = it._2 ?: Instant.EPOCH,
                     endTime = it._3,
                     runCount = it._4,
-                    detailsCount = it._5 ?: 0
+                    detailsCount = it._5 ?: 0,
+                    failedDetailsCount = failedCounts[historyId] ?: 0L,
                 )
             },
             page.totalRowCount,
@@ -414,5 +417,13 @@ class CrontabService(private val sql: KSqlClient) {
         return assetPathMap
     }
 
-
+    companion object {
+        private val CRONTAB_VALIDATION_FETCHER = newFetcher(Crontab::class).by {
+            syncMode()
+            config()
+            account {
+                provider()
+            }
+        }
+    }
 }

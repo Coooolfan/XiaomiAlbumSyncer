@@ -304,6 +304,7 @@ class LegacyConfigStartupSuite {
         assertEquals(2, config.path("fileTimeWorkers").asInt())
         assertTrue(config.path("downloadAudios").asBoolean())
         assertTrue(config.path("notify").asBoolean())
+        assertFalse(config.path("subscribeCloudEvents").asBoolean())
     }
 
     private fun assertBeforeNotifyCrontab(node: JsonNode) {
@@ -326,6 +327,7 @@ class LegacyConfigStartupSuite {
         assertEquals(7, config.path("fileTimeWorkers").asInt())
         assertFalse(config.path("downloadAudios").asBoolean())
         assertTrue(config.path("notify").asBoolean())
+        assertFalse(config.path("subscribeCloudEvents").asBoolean())
     }
 
     private fun writeSummary(

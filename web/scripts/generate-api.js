@@ -1,12 +1,12 @@
-import http from 'http'
-import fs from 'fs'
-import fse from 'fs-extra'
-import { v4 as uuidv4 } from 'uuid'
-import tempDir from 'temp-dir'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
 import AdmZip from 'adm-zip'
 
 const sourceUrl = 'http://localhost:8080/api/openapi.zip'
-const tmpFilePath = tempDir + '/' + uuidv4() + '.zip'
+const tmpFilePath = path.join(os.tmpdir(), `${crypto.randomUUID()}.zip`)
 const generatePath = 'src/__generated'
 
 console.log('Downloading ' + sourceUrl + '...')
@@ -19,20 +19,17 @@ http.get(sourceUrl, (response) => {
     tmpFile.close()
     console.log('File save success: ', tmpFilePath)
 
-    // Remove generatePath if it exists
     if (fs.existsSync(generatePath)) {
       console.log('Removing existing generatePath...')
-      fse.removeSync(generatePath)
+      fs.rmSync(generatePath, { recursive: true, force: true })
       console.log('Existing generatePath removed.')
     }
 
-    // Unzip the file using adm-zip
     console.log('Unzipping the file...')
     const zip = new AdmZip(tmpFilePath)
     zip.extractAllTo(generatePath, true)
     console.log('File unzipped successfully.')
 
-    // Remove the temporary file
     console.log('Removing temporary file...')
     fs.unlink(tmpFilePath, (err) => {
       if (err) {

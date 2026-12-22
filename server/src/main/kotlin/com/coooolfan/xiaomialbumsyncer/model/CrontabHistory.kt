@@ -1,6 +1,7 @@
 package com.coooolfan.xiaomialbumsyncer.model
 
 import com.coooolfan.xiaomialbumsyncer.utils.CrontabHistoryDetailsCountResolver
+import com.coooolfan.xiaomialbumsyncer.utils.CrontabHistoryFailedDetailsCountResolver
 import org.babyfish.jimmer.Formula
 import org.babyfish.jimmer.sql.*
 import java.time.Instant
@@ -39,5 +40,8 @@ interface CrontabHistory {
 
     @Transient(CrontabHistoryDetailsCountResolver::class)
     val detailsCount: Long
+
+    @Transient(CrontabHistoryFailedDetailsCountResolver::class)
+    val failedDetailsCount: Long
 
 }
