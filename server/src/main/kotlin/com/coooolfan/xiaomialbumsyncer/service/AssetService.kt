@@ -4,7 +4,6 @@ import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.icloud.ICloudAlbumKey
 import com.coooolfan.xiaomialbumsyncer.icloud.ICloudPhotos
 import com.coooolfan.xiaomialbumsyncer.utils.isAudioAlbum
-import com.coooolfan.xiaomialbumsyncer.xiaomicloud.AlbumSyncInfo
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -123,8 +122,10 @@ class AssetService(private val sql: KSqlClient, private val api: XiaoMiApi, priv
     }
 
     /**
-     * 位点同步模式：album/full 预检筛出变化的相册，allitems 按位点拉流。
-     * 位点为空即全量回放；每页提交后把位点写回当前 CrontabHistory，崩溃后下次运行可续拉。
+     * 位点同步模式：
+     * - 尚无本地位点的新相册走单相册 `allitems(groupId=albumId, tag=0)` 全量回放；
+     * - 已有位点的相册走全库实时增量单流 `allitems(groupId=0, tag=minCursor)` 一次追平；
+     * - `album/full` 仅用于尽力刷新相册资产总数，不阻断增量同步。
      */
     fun refreshAssetsBySyncTag(
         crontab: Crontab,
@@ -138,33 +139,72 @@ class AssetService(private val sql: KSqlClient, private val api: XiaoMiApi, priv
         audioAlbums.forEach(::refreshAlbumFull)
         if (galleryAlbums.isEmpty()) return
 
-        // 预检：一次请求取全部相册水位头
-        val remoteInfos = api.fetchAlbumSyncSnapshot(accountId).associateBy { it.albumId }
-        // 各相册并发拉取，位点写回经由该 Map 的锁串行化，保证落库的总是最新快照
-        val cursors = cursorBaseline.toMutableMap()
+        // 尽力刷新各相册总张数；album/full 存在服务端缓存延迟，不作为增量同步门禁
+        refreshXiaomiAlbumCountsBestEffort(accountId, galleryAlbums)
 
-        runBlocking(Dispatchers.IO) {
-            val semaphore = Semaphore(5)
-            galleryAlbums.map { album ->
-                async {
-                    semaphore.withPermit {
-                        val remote = remoteInfos[album.remoteKey.toLong()]
-                        if (remote == null) {
-                            log.warn("相册 {} (remoteKey={}) 未出现在 album/full 快照中，本次跳过", album.name, album.remoteKey)
-                        } else {
-                            refreshAlbumBySyncTag(album, remote, cursorBaseline[album.remoteKey]) { syncTag ->
-                                synchronized(cursors) {
-                                    cursors[album.remoteKey] = syncTag
-                                    sql.executeUpdate(CrontabHistory::class) {
-                                        set(table.syncCursors, cursors.toMap())
-                                        where(table.id eq crontabHistory.id)
-                                    }
-                                }
+        // 位点写回经由该 Map 的锁串行化，保证多相册并发回放时落库的总是最新快照且单调不回退
+        val cursors = cursorBaseline.toMutableMap()
+        val commitCursors: (Map<String, String>) -> Unit = { updates ->
+            synchronized(cursors) {
+                var changed = false
+                for ((key, nextCursor) in updates) {
+                    val merged = maxSyncCursor(cursors[key], nextCursor)
+                    if (cursors[key] != merged) {
+                        cursors[key] = merged
+                        changed = true
+                    }
+                }
+                if (changed) {
+                    sql.executeUpdate(CrontabHistory::class) {
+                        set(table.syncCursors, cursors.toMap())
+                        where(table.id eq crontabHistory.id)
+                    }
+                }
+            }
+        }
+
+        val (incrementalAlbums, initialAlbums) = galleryAlbums.partition { cursorBaseline[it.remoteKey] != null }
+
+        // 1. 尚无基线的新相册：按相册独立从 tag=0 回放，避免触发全账号历史回放
+        if (initialAlbums.isNotEmpty()) {
+            runBlocking(Dispatchers.IO) {
+                val semaphore = Semaphore(5)
+                initialAlbums.map { album ->
+                    async {
+                        semaphore.withPermit {
+                            refreshAlbumBySyncTag(album, initialTag = "0") { syncTag ->
+                                commitCursors(mapOf(album.remoteKey to syncTag))
                             }
                         }
                     }
-                }
-            }.awaitAll()
+                }.awaitAll()
+            }
+        }
+
+        if (incrementalAlbums.isEmpty()) return
+
+        // 2. 已有基线的相册：优先使用 groupId=0 全库实时单流一次追平全部已选相册
+        val numericStartTag = incrementalAlbums
+            .map { cursorBaseline[it.remoteKey]!!.toLongOrNull() }
+            .takeIf { list -> list.all { it != null } }
+            ?.minOf { it!! }
+            ?.toString()
+
+        if (numericStartTag != null) {
+            refreshAlbumsByGlobalStream(accountId, incrementalAlbums, numericStartTag, commitCursors)
+        } else {
+            runBlocking(Dispatchers.IO) {
+                val semaphore = Semaphore(5)
+                incrementalAlbums.map { album ->
+                    async {
+                        semaphore.withPermit {
+                            refreshAlbumBySyncTag(album, initialTag = cursorBaseline[album.remoteKey]!!) { syncTag ->
+                                commitCursors(mapOf(album.remoteKey to syncTag))
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
         }
     }
 
@@ -207,25 +247,95 @@ class AssetService(private val sql: KSqlClient, private val api: XiaoMiApi, priv
         }
     }
 
+    private fun refreshXiaomiAlbumCountsBestEffort(accountId: Long, galleryAlbums: List<Album>) {
+        val remoteInfos = try {
+            api.fetchAlbumSyncSnapshot(accountId).associateBy { it.albumId }
+        } catch (e: Exception) {
+            log.debug("刷新账号 {} 相册计数快照失败，继续执行位点同步: {}", accountId, e.message)
+            return
+        }
+        for (album in galleryAlbums) {
+            val remote = album.remoteKey.toLongOrNull()?.let { remoteInfos[it] } ?: continue
+            if (album.assetCount != remote.totalImageCount) {
+                sql.executeUpdate(Album::class) {
+                    set(table.assetCount, remote.totalImageCount)
+                    where(table.id eq album.id)
+                }
+            }
+        }
+    }
+
     /**
-     * 从 cursor 起按位点拉取单个相册，每页 UPSERT 后通过 commitCursor 提交续拉位点
+     * 使用 /gallery/allitems?groupId=0 全库单流按位点增量同步多个已有基线的相册。
+     * 若起始位点被服务端拒绝，自动回退为各相册独立全量回放。
+     */
+    private fun refreshAlbumsByGlobalStream(
+        accountId: Long,
+        albums: List<Album>,
+        startTag: String,
+        commitCursors: (Map<String, String>) -> Unit,
+    ) {
+        val albumsByRemoteKey = albums.associateBy { it.remoteKey }
+        var syncTag = startTag
+        var page = try {
+            api.fetchGlobalAllItemsPage(accountId, albumsByRemoteKey, syncTag)
+        } catch (e: Exception) {
+            if (syncTag == "0") throw e
+            log.warn("全库位点 {} 拉取失败（{}），回退各相册独立全量重放", syncTag, e.message)
+            runBlocking(Dispatchers.IO) {
+                val semaphore = Semaphore(5)
+                albums.map { album ->
+                    async {
+                        semaphore.withPermit {
+                            refreshAlbumBySyncTag(album, initialTag = "0") { nextTag ->
+                                commitCursors(mapOf(album.remoteKey to nextTag))
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+            return
+        }
+
+        var matchedAssets = 0
+        while (true) {
+            if (page.assets.isNotEmpty()) {
+                media.saveAssets(page.assets)
+                matchedAssets += page.assets.size
+            }
+            val stalled = page.syncTag == syncTag
+            syncTag = page.syncTag
+            commitCursors(albums.associate { it.remoteKey to syncTag })
+
+            if (page.lastPage) break
+            if (stalled) {
+                log.warn("全库位点流的 syncTag 未推进（{}），终止本轮拉取", syncTag)
+                break
+            }
+            page = api.fetchGlobalAllItemsPage(accountId, albumsByRemoteKey, syncTag)
+        }
+
+        if (matchedAssets > 0 || syncTag != startTag) {
+            log.info(
+                "全库位点增量同步完成，相册数={}，命中资产={}，位点 {} -> {}",
+                albums.size,
+                matchedAssets,
+                startTag,
+                syncTag,
+            )
+        }
+    }
+
+    /**
+     * 从 initialTag 起按位点拉取单个相册，每页 UPSERT 后通过 commitCursor 提交续拉位点
      */
     private fun refreshAlbumBySyncTag(
         album: Album,
-        remote: AlbumSyncInfo,
-        cursor: String?,
+        initialTag: String,
         commitCursor: (String) -> Unit
     ) {
-        if (album.assetCount != remote.totalImageCount) {
-            sql.executeUpdate(Album::class) {
-                set(table.assetCount, remote.totalImageCount)
-                where(table.id eq album.id)
-            }
-        }
-        if (!remote.hasChangesSince(cursor)) return // 续拉位点已到达或超过当前相册水位
-
         val accountId = album.accountId
-        var syncTag = cursor ?: "0"
+        var syncTag = initialTag
         // 存量位点被服务端拒绝（失效/参数错误）：首页失败回退 tag=0 全量重放，不中断运行
         var page = try {
             api.fetchAllItemsPage(accountId, album, syncTag)
@@ -253,6 +363,17 @@ class AssetService(private val sql: KSqlClient, private val api: XiaoMiApi, priv
             page = api.fetchAllItemsPage(accountId, album, syncTag)
         }
         log.info("相册 {} (remoteKey={}) 位点同步完成，当前位点 {}", album.name, album.remoteKey, syncTag)
+    }
+
+    private fun maxSyncCursor(existing: String?, candidate: String): String {
+        if (existing == null) return candidate
+        val existingNum = existing.toLongOrNull()
+        val candidateNum = candidate.toLongOrNull()
+        return if (existingNum != null && candidateNum != null) {
+            if (candidateNum >= existingNum) candidate else existing
+        } else {
+            candidate
+        }
     }
 
     private fun crontabAlbums(crontab: Crontab): List<Album> = sql.executeQuery(Album::class) {

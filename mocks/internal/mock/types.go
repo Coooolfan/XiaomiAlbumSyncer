@@ -126,11 +126,13 @@ type Recording struct {
 	Version        int64
 }
 
-// AlbumChange 表示相册位点流（/gallery/allitems）中的一条变更记录。
-// 记录在 Changes 中的位置加一即 syncTag，日志长度即 incrementalTag。
+// AlbumChange 表示相册位点流（/gallery/allitems）中的一条全局单调变更记录。
+// Tag 为账号级单调递增序号（从 1 开始），与 MiPush 水位及 groupId=0 全库流共享同一序列。
 type AlbumChange struct {
-	Asset  *GalleryAsset
-	Status string
+	Tag     int64
+	AlbumID int64
+	Asset   *GalleryAsset
+	Status  string
 }
 
 type GalleryAlbum struct {
@@ -142,11 +144,12 @@ type GalleryAlbum struct {
 }
 
 type Account struct {
-	UserID        string
-	PassToken     string
-	ServiceToken  string
-	GalleryAlbums map[int64]*GalleryAlbum
-	Recordings    map[int64]*Recording
+	UserID         string
+	PassToken      string
+	ServiceToken   string
+	GalleryAlbums  map[int64]*GalleryAlbum
+	GalleryChanges []*AlbumChange
+	Recordings     map[int64]*Recording
 }
 
 type deletedMedia struct {

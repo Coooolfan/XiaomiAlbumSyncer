@@ -7,12 +7,12 @@
 小米云相册采用经典的 **Push-to-Pull（推送提示 + 增量拉取）** 架构：
 
 1. **推送通道（Push）**：客户端与 `app.chat.xiaomi.net:5170` 建立原生 TCP + TLS 长连接，完成 `CBIND` 绑定后被动接收服务端下发的 `SECMSG` 事件；事件仅携带业务名与最新全局水位（`<item name="micloud.gallery.sync">...</item>`），不包含具体资产元数据。
-2. **增量拉取（Pull）**：客户端收到相册水位推进通知后，调用 HTTP 增量接口（`GET /gallery/album/full` 预检各相册 `incrementalTag` + `GET /gallery/allitems` 按 `syncTag` 拉取变更记录）。
+2. **增量拉取（Pull）**：客户端收到相册水位推进通知后，直接调用全库实时增量流 `GET /gallery/allitems?groupId=0&tag=<syncTag>&simpleResult=false` 做实时预检与增量拉取（不依赖存在服务端异步缓存延迟的 `/gallery/album/full` 作为触发门禁）。
 
 特点与边界：
 
 - 仅需现有账号已保存的 `userId` 和 `passToken`，无需额外登录态或闭源原生依赖；
-- `micloud.gallery.sync` 水位与 `/gallery/album/full` 返回的相册 `incrementalTag` 属于同一单调递增序列（库级水位即所有相册 `incrementalTag` 的最大值）；
+- `micloud.gallery.sync` 水位与 `/gallery/allitems?groupId=0` 返回的记录 `tag` / `syncTag` 属于同一强实时单调递增序列（`/gallery/album/full` 的 `incrementalTag` 存在异步刷新延迟，不用于实时预检）；
 - 删图、新增、修改元数据等操作均会推进水位并触发推送，连续操作（如批量删图/连拍）会在几十毫秒内连续触发多条推送；
 - 录音（`remoteKey = -1`）与共享相册不在 `micloud.gallery.sync` 水位推送体系内，仍依赖定时任务兜底。
 
@@ -184,7 +184,9 @@ sig = Base64(SHA-1(UTF-8(raw)))
 
 1. **按账号复用连接（`MiPushManager`）**：同一小米账号下即使有多个任务开启订阅，也仅维护一条 TCP + TLS 长连接；在任务启停/编辑/删除、账号更新/删除、应用关闭时对账连接集合。
 2. **防抖合并**：收到 `micloud.gallery.sync` 水位推进后，对同一账号做 5 秒防抖合并，避免连拍或批量删除触发高频同步。
-3. **预检防空跑**：推送触发某任务前，先调用一次 `GET /gallery/album/full` 与该任务上次的 `syncCursors` 对比所选相册的 `incrementalTag`：
-   - 若所有已选相册水位均未变化（且非首次建立基线），直接跳过，不创建空 `CrontabHistory` 也不发通知；
-   - 若有相册水位变化，再直接触发标准的 `CrontabPipeline` 增量同步流程。
+3. **实时预检防空跑**：推送触发某任务前，先比对任务已选相册的本地 `syncCursors` 与推送水位 `W`：
+   - 若所有已选相册的本地位点均已严格领先于 `W`（如重连快照），零 HTTP 请求直接跳过；
+   - 否则由该账号下所有待检任务共享一次 `GET /gallery/allitems?groupId=0&tag=<最小基准位点>&simpleResult=false` 全库流扫描，按每条变更的 `groupId` 判断是否命中任务勾选的相册：
+     - 变更均落在未勾选相册时直接跳过，不创建空 `CrontabHistory` 也不发通知，并记住已扫描到的 `syncTag` 避免重复扫描；
+     - 命中勾选相册时立即触发标准的 `CrontabPipeline` 增量同步流程。
 4. **运行中补跑（Trailing Rerun）**：若推送到达时目标任务正在运行，在 `TaskScheduler` 记录待补跑标记，当前轮结束后自动补跑一次，避免漏掉执行期间新上传的资产。

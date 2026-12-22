@@ -101,7 +101,7 @@ func (s *State) findAccountByPushToken(token string) (*Account, bool) {
 	return nil, false
 }
 
-// GalleryWatermark 返回账号所有相册变更序号之和，每次相册资产增删都会严格单调递增。
+// GalleryWatermark 返回账号最新全局变更水位，每次相册资产增删都会严格单调递增。
 func (s *State) GalleryWatermark(userID string) int64 {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -109,11 +109,7 @@ func (s *State) GalleryWatermark(userID string) int64 {
 	if account == nil {
 		return 0
 	}
-	var total int64
-	for _, album := range account.GalleryAlbums {
-		total += int64(len(album.Changes))
-	}
-	return total
+	return int64(len(account.GalleryChanges))
 }
 
 func (s *State) deleted(id int64) (deletedMedia, bool) {
@@ -307,7 +303,7 @@ func applyMutation(data *runtimeData, seed int64, op MutationOperation) ([]int64
 				return nil, err
 			}
 			album.Assets[id] = asset
-			appendAlbumChange(album, asset, "custom")
+			appendAlbumChange(account, album, asset, "custom")
 			album.LastUpdateTime = max(album.LastUpdateTime, data.Clock, asset.DateTaken)
 			delete(data.Deleted, id)
 			ids = append(ids, id)
@@ -330,7 +326,7 @@ func applyMutation(data *runtimeData, seed int64, op MutationOperation) ([]int64
 		updated.Version = current.Version + 1
 		updated.SHA1 = resolveSHA1(seed, updated.ID, updated.Version, updated.Size, updated.ContentPattern, updated.ContentMode, op.Asset.SHA1, op.Asset.SHA1Mode)
 		album.Assets[updated.ID] = updated
-		appendAlbumChange(album, updated, "custom")
+		appendAlbumChange(account, album, updated, "custom")
 		album.LastUpdateTime = data.Clock
 		return []int64{updated.ID}, nil
 	case "deleteAssets":
@@ -343,7 +339,7 @@ func applyMutation(data *runtimeData, seed int64, op MutationOperation) ([]int64
 			return nil, err
 		}
 		for _, id := range ids {
-			appendAlbumChange(album, album.Assets[id], "deleted")
+			appendAlbumChange(account, album, album.Assets[id], "deleted")
 			delete(album.Assets, id)
 			data.Deleted[id] = deletedMedia{UserID: account.UserID, Kind: "gallery"}
 		}
@@ -452,9 +448,16 @@ func applyMutation(data *runtimeData, seed int64, op MutationOperation) ([]int64
 	}
 }
 
-// appendAlbumChange 向相册位点流追加一条变更记录。
-func appendAlbumChange(album *GalleryAlbum, asset *GalleryAsset, status string) {
-	album.Changes = append(album.Changes, &AlbumChange{Asset: asset, Status: status})
+// appendAlbumChange 向账号全局及相册位点流追加一条变更记录。
+func appendAlbumChange(account *Account, album *GalleryAlbum, asset *GalleryAsset, status string) {
+	change := &AlbumChange{
+		Tag:     int64(len(account.GalleryChanges)) + 1,
+		AlbumID: album.AlbumID,
+		Asset:   asset,
+		Status:  status,
+	}
+	account.GalleryChanges = append(account.GalleryChanges, change)
+	album.Changes = append(album.Changes, change)
 }
 
 func setOrClearStorageError(data *runtimeData, id int64, userID, kind string, op MutationOperation) {
@@ -692,7 +695,14 @@ func cloneRuntime(data *runtimeData) *runtimeData {
 }
 
 func cloneAccount(account *Account) *Account {
-	copyAccount := &Account{UserID: account.UserID, PassToken: account.PassToken, ServiceToken: account.ServiceToken, GalleryAlbums: map[int64]*GalleryAlbum{}, Recordings: map[int64]*Recording{}}
+	copyAccount := &Account{
+		UserID:         account.UserID,
+		PassToken:      account.PassToken,
+		ServiceToken:   account.ServiceToken,
+		GalleryAlbums:  map[int64]*GalleryAlbum{},
+		GalleryChanges: slices.Clone(account.GalleryChanges),
+		Recordings:     map[int64]*Recording{},
+	}
 	for id, album := range account.GalleryAlbums {
 		copyAlbum := &GalleryAlbum{AlbumID: album.AlbumID, Name: album.Name, LastUpdateTime: album.LastUpdateTime, Assets: map[int64]*GalleryAsset{}}
 		for assetID, asset := range album.Assets {

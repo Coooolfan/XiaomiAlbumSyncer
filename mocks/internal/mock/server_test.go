@@ -457,3 +457,62 @@ func readBody(response *http.Response) string {
 	body, _ := io.ReadAll(response.Body)
 	return string(body)
 }
+
+func TestAllItemsGlobalStreamReturnsCrossAlbumChanges(t *testing.T) {
+	scenario := DefaultScenario()
+	scenario.AllItemsPageSize = 2
+	state, err := NewState(scenario)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(NewServer(state, ""))
+	defer server.Close()
+
+	// 初始状态已有 Camera(1) 的 1 条资产（tag=1），再分别向 album 2 和 album 1 追加变更
+	mutBody, _ := json.Marshal(MutationRequest{Operations: []MutationOperation{
+		{Op: "addAssets", UserID: "mock-user", AlbumID: 2, Assets: []GalleryAssetSpec{{ID: 501, Type: "image", FileName: "s1.jpg", DateTaken: 1714651200000, Size: 16}}},
+		{Op: "addAssets", UserID: "mock-user", AlbumID: 1, Assets: []GalleryAssetSpec{{ID: 502, Type: "image", FileName: "c2.jpg", DateTaken: 1714651201000, Size: 16}}},
+		{Op: "addAssets", UserID: "mock-user", AlbumID: 2, Assets: []GalleryAssetSpec{{ID: 503, Type: "image", FileName: "s2.jpg", DateTaken: 1714651202000, Size: 16}}},
+	}})
+	mutResp := doRequest(t, http.MethodPost, server.URL+"/_control/v1/mutations", bytes.NewReader(mutBody), "")
+	if mutResp.StatusCode != http.StatusOK {
+		t.Fatalf("mutation failed: %d %s", mutResp.StatusCode, readBody(mutResp))
+	}
+	mutResp.Body.Close()
+
+	cookie := cloudCookie(state, "mock-user")
+	type allItemsResp struct {
+		Code int `json:"code"`
+		Data struct {
+			SyncTag  string `json:"syncTag"`
+			LastPage bool   `json:"lastPage"`
+			Content  []struct {
+				ID      int64  `json:"id"`
+				GroupID int64  `json:"groupId"`
+				Tag     string `json:"tag"`
+				Status  string `json:"status"`
+			} `json:"content"`
+		} `json:"data"`
+	}
+
+	// 从 tag=2 起拉全库流（groupId=0），页大小 2 → 两页拿到 501(group=2), 502(group=1), 503(group=2)，最终 syncTag=5
+	var p1, p2, p3 allItemsResp
+	decodeResponse(t, doRequest(t, http.MethodGet, server.URL+"/gallery/allitems?groupId=0&tag=2&limit=200", nil, cookie), &p1)
+	if p1.Code != 0 || p1.Data.LastPage || p1.Data.SyncTag != "4" || len(p1.Data.Content) != 2 {
+		t.Fatalf("unexpected page 1: %+v", p1)
+	}
+	if p1.Data.Content[0].ID != 501 || p1.Data.Content[0].GroupID != 2 || p1.Data.Content[1].ID != 502 || p1.Data.Content[1].GroupID != 1 {
+		t.Fatalf("unexpected page 1 items: %+v", p1.Data.Content)
+	}
+
+	decodeResponse(t, doRequest(t, http.MethodGet, server.URL+"/gallery/allitems?groupId=0&tag=4&limit=200", nil, cookie), &p2)
+	if p2.Code != 0 || !p2.Data.LastPage || p2.Data.SyncTag != "5" || len(p2.Data.Content) != 1 || p2.Data.Content[0].ID != 503 || p2.Data.Content[0].GroupID != 2 {
+		t.Fatalf("unexpected page 2: %+v", p2)
+	}
+
+	// 已追平位点 5 再拉应返回空页且 lastPage=true
+	decodeResponse(t, doRequest(t, http.MethodGet, server.URL+"/gallery/allitems?groupId=0&tag=5&limit=200", nil, cookie), &p3)
+	if p3.Code != 0 || !p3.Data.LastPage || p3.Data.SyncTag != "5" || len(p3.Data.Content) != 0 {
+		t.Fatalf("unexpected empty page 3: %+v", p3)
+	}
+}

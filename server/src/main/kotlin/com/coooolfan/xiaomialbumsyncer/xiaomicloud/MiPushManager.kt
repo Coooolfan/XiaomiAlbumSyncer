@@ -22,7 +22,7 @@ import javax.net.ssl.SSLSocketFactory
  * 小米云实时事件推送管理器。
  *
  * 按小米账号复用一条 MiPush TLS 长连接，收到相册水位推进后做防抖合并，
- * 再对启用了云端事件触发的位点增量任务执行 album/full 预检并触发同步。
+ * 再对启用了云端事件触发的位点增量任务使用全库增量流（groupId=0）做实时预检并触发同步。
  */
 @Managed
 class MiPushManager(
@@ -38,10 +38,23 @@ class MiPushManager(
         Thread(r, "mipush-scheduler").apply { isDaemon = true }
     }
 
+    private data class CheckedWatermark(
+        val baselineMinCursor: Long,
+        val checkedSyncTag: Long,
+    )
+
+    private data class PendingPrecheck(
+        val crontab: Crontab,
+        val albumsWithCursor: List<Pair<Album, Long>>,
+        val baselineMinCursor: Long,
+        val effectiveCursor: Long,
+    )
+
     private val clients = ConcurrentHashMap<Long, MiPushClient>()
     private val lastWatermarks = ConcurrentHashMap<Long, Long>()
     private val debounceTasks = ConcurrentHashMap<Long, ScheduledFuture<*>>()
     private val pendingLiveEvent = ConcurrentHashMap<Long, AtomicBoolean>()
+    private val checkedWatermarks = ConcurrentHashMap<Long, ConcurrentHashMap<Long, CheckedWatermark>>()
 
     @Init
     fun init() {
@@ -103,7 +116,7 @@ class MiPushManager(
     }
 
     /**
-     * 运行中收到推送事件后的补检入口：在任务结束后异步重新做一次 album/full 预检并按需补跑。
+     * 运行中收到推送事件后的补检入口：在任务结束后异步重新做一次全库位点流预检并按需补跑。
      */
     fun scheduleFollowUpCheck(crontabId: Long) {
         scheduler.schedule(
@@ -116,8 +129,12 @@ class MiPushManager(
                     val account = sql.findById(ProviderAccount::class, crontab.accountId) ?: return@schedule
                     if (account.provider != CloudProvider.XIAOMI) return@schedule
 
-                    val snapshot = xiaoMiApi.fetchAlbumSyncSnapshot(crontab.accountId).associateBy { it.albumId }
-                    evaluateAndTriggerCrontab(crontab, snapshot, snapshotOnly = false)
+                    evaluateCrontabs(
+                        accountId = crontab.accountId,
+                        crontabs = listOf(crontab),
+                        pushedWatermark = null,
+                        snapshotOnly = false,
+                    )
                 } catch (e: Exception) {
                     log.warn("任务 {} 的云端事件补检失败: {}", crontabId, e.message)
                 }
@@ -171,7 +188,7 @@ class MiPushManager(
             {
                 debounceTasks.remove(accountId)
                 val hasLive = liveFlag.getAndSet(false)
-                handleDebouncedPush(accountId, snapshotOnly = !hasLive)
+                handleDebouncedPush(accountId, lastWatermarks[accountId], snapshotOnly = !hasLive)
             },
             debounceDelayMs,
             TimeUnit.MILLISECONDS,
@@ -179,7 +196,7 @@ class MiPushManager(
         debounceTasks.put(accountId, nextTask)?.cancel(false)
     }
 
-    private fun handleDebouncedPush(accountId: Long, snapshotOnly: Boolean) {
+    private fun handleDebouncedPush(accountId: Long, pushedWatermark: Long?, snapshotOnly: Boolean) {
         try {
             val crontabs = sql.executeQuery(Crontab::class) {
                 where(table.enabled eq true)
@@ -189,69 +206,188 @@ class MiPushManager(
             }.filter { it.config.subscribeCloudEvents }
 
             if (crontabs.isEmpty()) return
-
-            // 一个账号下多任务共享同一次 album/full 预检结果
-            val snapshot = xiaoMiApi.fetchAlbumSyncSnapshot(accountId).associateBy { it.albumId }
-            for (crontab in crontabs) {
-                evaluateAndTriggerCrontab(crontab, snapshot, snapshotOnly)
-            }
+            evaluateCrontabs(accountId, crontabs, pushedWatermark, snapshotOnly)
         } catch (e: Exception) {
             log.warn("账号 {} 处理 MiPush 相册变更推送失败: {}", accountId, e.message)
         }
     }
 
-    private fun evaluateAndTriggerCrontab(
-        crontab: Crontab,
-        snapshot: Map<Long, AlbumSyncInfo>,
+    private fun evaluateCrontabs(
+        accountId: Long,
+        crontabs: List<Crontab>,
+        pushedWatermark: Long?,
         snapshotOnly: Boolean,
     ) {
-        val galleryAlbums = crontab.albums.filterNot { it.isAudioAlbum() }
-        if (galleryAlbums.isEmpty()) {
-            log.debug("任务[{}:{}]未选择相册资产（仅录音或空列表），跳过云端事件触发", crontab.id, crontab.name)
-            return
-        }
+        val accountChecked = checkedWatermarks.computeIfAbsent(accountId) { ConcurrentHashMap() }
+        val pendingChecks = mutableListOf<PendingPrecheck>()
 
-        val baseline = getLatestSyncCursors(crontab.id)
-        if (baseline == null) {
-            if (snapshotOnly) {
-                // 首次连接收到的历史水位快照不为尚未建立基线的新任务触发全量同步
-                log.info("任务[{}:{}]尚未建立位点基线，跳过初始连接快照触发", crontab.id, crontab.name)
-                return
+        for (crontab in crontabs) {
+            val galleryAlbums = crontab.albums.filterNot { it.isAudioAlbum() }
+            if (galleryAlbums.isEmpty()) {
+                log.debug("任务[{}:{}]未选择相册资产（仅录音或空列表），跳过云端事件触发", crontab.id, crontab.name)
+                continue
             }
-            log.info("云端事件触发任务[{}:{}]（首次建立位点基线）", crontab.id, crontab.name)
-            taskScheduler.triggerOrScheduleRerun(crontab)
-            return
-        }
 
-        val changedAlbums = galleryAlbums.mapNotNull { album ->
-            val remote = album.remoteKey.toLongOrNull()?.let { snapshot[it] } ?: return@mapNotNull null
-            val localTag = baseline[album.remoteKey]
-            if (remote.hasChangesSince(localTag)) {
-                "${album.name}(${album.remoteKey}): ${localTag ?: "-"} -> ${remote.incrementalTag}"
-            } else {
-                null
-            }
-        }
-
-        if (changedAlbums.isEmpty()) {
-            log.info("云端事件预检：任务[{}:{}]所选相册水位均无变化，跳过本次触发", crontab.id, crontab.name)
-            if (log.isDebugEnabled) {
-                val detail = galleryAlbums.joinToString(", ") { album ->
-                    val remoteTag = album.remoteKey.toLongOrNull()?.let { snapshot[it]?.incrementalTag }
-                    "${album.name}(${album.remoteKey}): local=${baseline[album.remoteKey] ?: "-"}, remote=${remoteTag ?: "-"}"
+            val baseline = getLatestSyncCursors(crontab.id)
+            if (baseline == null) {
+                if (snapshotOnly) {
+                    // 首次连接收到的历史水位快照不为尚未建立基线的新任务触发全量同步
+                    log.info("任务[{}:{}]尚未建立位点基线，跳过初始连接快照触发", crontab.id, crontab.name)
+                    continue
                 }
-                log.debug("云端事件预检跳过明细：任务[{}:{}] [{}]", crontab.id, crontab.name, detail)
+                log.info("云端事件触发任务[{}:{}]（首次建立位点基线）", crontab.id, crontab.name)
+                accountChecked.remove(crontab.id)
+                taskScheduler.triggerOrScheduleRerun(crontab)
+                continue
+            }
+
+            val missingBaseline = galleryAlbums.any { baseline[it.remoteKey] == null }
+            if (missingBaseline && !snapshotOnly) {
+                log.info("云端事件触发任务[{}:{}]（存在尚未建立基线的新相册）", crontab.id, crontab.name)
+                accountChecked.remove(crontab.id)
+                taskScheduler.triggerOrScheduleRerun(crontab)
+                continue
+            }
+
+            var nonNumericRaw: String? = null
+            val albumsWithCursor = mutableListOf<Pair<Album, Long>>()
+            for (album in galleryAlbums) {
+                val raw = baseline[album.remoteKey] ?: continue
+                val parsed = raw.toLongOrNull()
+                if (parsed == null) {
+                    nonNumericRaw = raw
+                    break
+                }
+                albumsWithCursor.add(album to parsed)
+            }
+            if (nonNumericRaw != null) {
+                // 非数值游标无法与全局水位做数值比较，保守触发同步
+                log.info("云端事件触发任务[{}:{}]（存在非数值游标 {}）", crontab.id, crontab.name, nonNumericRaw)
+                accountChecked.remove(crontab.id)
+                taskScheduler.triggerOrScheduleRerun(crontab)
+                continue
+            }
+            if (albumsWithCursor.isEmpty()) {
+                log.info("任务[{}:{}]尚无已建立位点基线的相册，跳过初始连接快照触发", crontab.id, crontab.name)
+                continue
+            }
+
+            val baselineMin = albumsWithCursor.minOf { it.second }
+            val checkedSyncTag = accountChecked[crontab.id]
+                ?.takeIf { it.baselineMinCursor == baselineMin }
+                ?.checkedSyncTag
+            val effectiveCursor = maxOf(baselineMin, checkedSyncTag ?: Long.MIN_VALUE)
+
+            // 本地已追平且严格领先于推送水位时，零 HTTP 请求直接跳过
+            if (pushedWatermark != null && effectiveCursor > pushedWatermark) {
+                log.info(
+                    "云端事件预检：任务[{}:{}]本地水位已领先 ({} > {})，跳过本次触发",
+                    crontab.id,
+                    crontab.name,
+                    effectiveCursor,
+                    pushedWatermark,
+                )
+                continue
+            }
+
+            pendingChecks.add(
+                PendingPrecheck(
+                    crontab = crontab,
+                    albumsWithCursor = albumsWithCursor,
+                    baselineMinCursor = baselineMin,
+                    effectiveCursor = effectiveCursor,
+                )
+            )
+        }
+
+        if (pendingChecks.isEmpty()) return
+
+        // 同一账号下多任务共享一次 /gallery/allitems?groupId=0 实时增量流扫描
+        val scanStart = pendingChecks.minOf { it.effectiveCursor }.toString()
+        val scanResult = scanGlobalChanges(accountId, scanStart)
+        if (scanResult == null) {
+            // 扫描失败（例如旧位点失效或超出预检页数上限），保守触发全部待检任务交由流水线兜底
+            for (check in pendingChecks) {
+                accountChecked.remove(check.crontab.id)
+                log.info("云端事件预检降级：直接触发任务[{}:{}]执行位点同步", check.crontab.id, check.crontab.name)
+                taskScheduler.triggerOrScheduleRerun(check.crontab)
             }
             return
         }
 
-        log.info(
-            "云端事件预检命中：触发任务[{}:{}]增量同步，变更相册=[{}]",
-            crontab.id,
-            crontab.name,
-            changedAlbums.joinToString(", "),
-        )
-        taskScheduler.triggerOrScheduleRerun(crontab)
+        for (check in pendingChecks) {
+            val changedAlbums = check.albumsWithCursor.mapNotNull { (album, localCursor) ->
+                if (!scanResult.latestTagByGroupId.containsKey(album.remoteKey)) return@mapNotNull null
+                val seenTag = scanResult.latestTagByGroupId[album.remoteKey]
+                if (seenTag == null || seenTag >= localCursor) {
+                    "${album.name}(${album.remoteKey}): local=$localCursor -> tag=${seenTag ?: "?"}"
+                } else {
+                    null
+                }
+            }
+
+            if (changedAlbums.isEmpty()) {
+                scanResult.finalSyncTag?.let { finalTag ->
+                    if (finalTag >= check.effectiveCursor) {
+                        accountChecked[check.crontab.id] = CheckedWatermark(check.baselineMinCursor, finalTag)
+                    }
+                }
+                log.info(
+                    "云端事件预检：任务[{}:{}]所选相册均无变更，跳过本次触发",
+                    check.crontab.id,
+                    check.crontab.name,
+                )
+                continue
+            }
+
+            accountChecked.remove(check.crontab.id)
+            log.info(
+                "云端事件预检命中：触发任务[{}:{}]增量同步，变更相册=[{}]",
+                check.crontab.id,
+                check.crontab.name,
+                changedAlbums.joinToString(", "),
+            )
+            taskScheduler.triggerOrScheduleRerun(check.crontab)
+        }
+    }
+
+    private data class GlobalScanResult(
+        val latestTagByGroupId: Map<String, Long?>,
+        val finalSyncTag: Long?,
+    )
+
+    private fun scanGlobalChanges(accountId: Long, startTag: String): GlobalScanResult? {
+        val seenTags = LinkedHashMap<String, Long?>()
+        var currentTag = startTag
+        var pages = 0
+        try {
+            while (pages < MAX_PRECHECK_PAGES) {
+                val page = xiaoMiApi.fetchGlobalAllItemsPage(accountId, emptyMap(), currentTag)
+                pages++
+                for ((groupId, tag) in page.latestTagByGroupId) {
+                    if (!seenTags.containsKey(groupId)) {
+                        seenTags[groupId] = tag
+                    } else {
+                        val prev = seenTags[groupId]
+                        seenTags[groupId] = if (prev != null && tag != null) maxOf(prev, tag) else null
+                    }
+                }
+                val stalled = page.syncTag == currentTag
+                currentTag = page.syncTag
+                if (page.lastPage) {
+                    return GlobalScanResult(seenTags, currentTag.toLongOrNull())
+                }
+                if (stalled) {
+                    log.warn("账号 {} 云端事件预检的 syncTag 未推进（{}），终止扫描", accountId, currentTag)
+                    return GlobalScanResult(seenTags, currentTag.toLongOrNull())
+                }
+            }
+            log.info("账号 {} 云端事件预检翻页达到上限（{} 页），直接交由任务流水线同步", accountId, MAX_PRECHECK_PAGES)
+            return null
+        } catch (e: Exception) {
+            log.warn("账号 {} 云端事件全库流预检失败（tag={}）: {}", accountId, currentTag, e.message)
+            return null
+        }
     }
 
     private fun getLatestSyncCursors(crontabId: Long): Map<String, String>? {
@@ -281,6 +417,7 @@ class MiPushManager(
         debounceTasks.remove(accountId)?.cancel(false)
         pendingLiveEvent.remove(accountId)
         lastWatermarks.remove(accountId)
+        checkedWatermarks.remove(accountId)
         clients.remove(accountId)?.stop()
     }
 
@@ -290,5 +427,6 @@ class MiPushManager(
 
     companion object {
         private const val FOLLOW_UP_DELAY_MS = 2_000L
+        private const val MAX_PRECHECK_PAGES = 50
     }
 }

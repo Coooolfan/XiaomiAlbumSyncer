@@ -6,8 +6,8 @@
 
 ## 结论
 
-- `/gallery/allitems` 提供相册级增量拉取流：水位游标 + 分页 + 追平标记，记录粒度到单条资产；
-- `/gallery/album/full` 一次返回全部相册及其当前水位（`incrementalTag`），充当库级变更预检；
+- `/gallery/allitems` 提供实时增量拉取流：`groupId=<albumId>` 按单相册拉流，`groupId=0` 提供全库跨相册单流（包含系统相册、用户相册与隐私相册，记录携带 `groupId`）；
+- `/gallery/album/full` 一次返回全部相册摘要（含 `totalImageCount`），但 `incrementalTag` 在服务端存在异步缓存延迟，仅用于更新相册计数而不作为同步门禁；
 - `/gallery/deleted_v2` 提供库级删除记录流：被删资产以完整记录 + `deleteTime` 形式持久保留在回收站，按 `maxTag` 游标倒序翻页；
 - `allitems` 流中删除墓碑仅短暂可见（删除后窗口期内出现 `status:"deleted"` 记录，随后被压实移除），可靠的删除数据源是 `deleted_v2`；
 - 本项目定位为归档，云端删除不向本地传导，`deleted_v2` 仅作能力备查，不纳入同步流程；
@@ -41,8 +41,8 @@
 
 | 参数 | 必填 | 说明 |
 |---|---|---|
-| `groupId` | 是 | 相册 ID（`albumId`），按相册隔离 |
-| `tag` | 是 | 水位下界（独占）。`0` = 从头部全量回放 |
+| `groupId` | 是 | 相册 ID（`albumId`）；传 `0` 表示全库跨相册实时增量流 |
+| `tag` | 是 | 水位下界（包含，`>=`）。`0` = 从头部全量回放；追平时服务端返回 `lastTag + 1` |
 | `limit` | 否 | 每页条数，服务端实际上限约 60 |
 | `simpleResult` | 否 | `true` 时每条仅返回 `fileName`/`id`/`tag`，用于轻量探测 |
 | `ts` | 否 | 毫秒时间戳（防缓存） |
@@ -90,7 +90,7 @@
 ### 已知限制
 
 - **墓碑双轨**：删除事件在 `allitems` 中仅短暂可见，可靠数据源是 `deleted_v2`；`deleted_v2` 覆盖回收站（软删除），永久清除（purged）是否产生记录未验证；
-- **无全库单流**：资产增量必须按相册遍历；`deleted_v2` 为库级单流，删除拉取无需按相册拆分；
+- **全库单流**：`groupId=0` 支持跨全部相册的单流增量拉取（`simpleResult=false` 时每条记录自带 `groupId`，系统相册为数字、用户相册为字符串）；翻页区间若存在被压实记录可能出现 `content=[]` 且 `lastPage=false`，需以 `lastPage=true` 终止；
 - 次级游标参数（`syncInfo`/`syncExtraInfo` 等）不被 `allitems` 接受；
 - 相册 `status` 的枚举含义未完全确认（正常=1），删除中的相册表现为从列表消失还是状态置位未验证。
 

@@ -179,6 +179,56 @@ class XiaoMiApi(private val tokenManager: TokenManager) {
         )
     }
 
+    /**
+     * 按全局位点拉取全库跨相册实时增量流（/gallery/allitems?groupId=0）。
+     *
+     * 传空 [albumsByRemoteKey] 时仅收集变更涉及的相册水位（用于 MiPush 实时预检），不构造 Asset 实体。
+     */
+    fun fetchGlobalAllItemsPage(
+        accountId: Long,
+        albumsByRemoteKey: Map<String, Album>,
+        tag: String,
+    ): GlobalAllItemsPage {
+        val responseTree = getJson(
+            accountId,
+            apiProperties.url(
+                "gallery/allitems?ts=${System.currentTimeMillis()}" +
+                    "&groupId=0&tag=$tag&limit=200&simpleResult=false"
+            )
+        )
+        responseTree.throwIfBizError()
+
+        val data = responseTree.at("/data")
+        val content = data.get("content") ?: throw IllegalStateException("allitems 响应缺少 data.content")
+        val latestTagByGroupId = LinkedHashMap<String, Long?>()
+        val assets = mutableListOf<Asset>()
+
+        for (node in content) {
+            // 系统相册返回 JSON 数字，用户相册返回 JSON 字符串，统一按文本读取
+            val groupId = node.get("groupId")?.asText()?.takeIf { it.isNotBlank() } ?: continue
+            val itemTag = node.get("tag")?.asText()?.toLongOrNull()
+            if (!latestTagByGroupId.containsKey(groupId)) {
+                latestTagByGroupId[groupId] = itemTag
+            } else {
+                val prev = latestTagByGroupId[groupId]
+                latestTagByGroupId[groupId] = if (prev != null && itemTag != null) maxOf(prev, itemTag) else null
+            }
+
+            val album = albumsByRemoteKey[groupId] ?: continue
+            val status = node.get("status")?.asText()
+            if (status == null || status == "custom") {
+                assets.add(parseJsonNode(node, album))
+            }
+        }
+
+        return GlobalAllItemsPage(
+            syncTag = data.requiredText("syncTag"),
+            lastPage = data.path("lastPage").asBoolean(true),
+            latestTagByGroupId = latestTagByGroupId,
+            assets = assets,
+        )
+    }
+
     fun downloadAsset(accountId: Long, asset: Asset, targetPath: Path): Boolean {
         val url =
             if (asset.type == AssetType.AUDIO)
@@ -320,6 +370,13 @@ data class AlbumSyncInfo(
 data class AllItemsPage(
     val syncTag: String,
     val lastPage: Boolean,
+    val assets: List<Asset>,
+)
+
+data class GlobalAllItemsPage(
+    val syncTag: String,
+    val lastPage: Boolean,
+    val latestTagByGroupId: Map<String, Long?>,
     val assets: List<Asset>,
 )
 

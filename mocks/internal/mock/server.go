@@ -208,10 +208,14 @@ func (s *Server) albumFull(w http.ResponseWriter, r *http.Request) {
 	albums := make([]map[string]any, 0, len(ids))
 	for _, id := range ids {
 		album := account.GalleryAlbums[id]
+		var incrementalTag int64
+		if len(album.Changes) > 0 {
+			incrementalTag = album.Changes[len(album.Changes)-1].Tag
+		}
 		albums = append(albums, map[string]any{
 			"albumId":         album.AlbumID,
 			"name":            album.Name,
-			"incrementalTag":  strconv.Itoa(len(album.Changes)),
+			"incrementalTag":  strconv.FormatInt(incrementalTag, 10),
 			"totalImageCount": len(album.Assets),
 			"lastUpdateTime":  album.LastUpdateTime,
 		})
@@ -219,8 +223,10 @@ func (s *Server) albumFull(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"code": 0, "result": "ok", "data": map[string]any{"albums": albums}})
 }
 
-// allitems 按位点返回相册变更记录页：tag 为上次返回的 syncTag（"0" 从头回放）。
-// tag 超过最新序号视为位点失效，返回错误触发调用方回退全量重放。
+// allitems 按位点返回变更记录页：
+// - groupId=0 返回账号下跨全部相册的实时增量流；
+// - groupId>0 返回指定相册的变更记录流；
+// - tag 为上次返回的 syncTag（"0" 从头回放），与真实小米云一致采用下界包含语义，追平时返回 globalHead+1。
 func (s *Server) allItems(w http.ResponseWriter, r *http.Request) {
 	account, ok := s.cloudAccount(w, r)
 	if !ok {
@@ -231,10 +237,16 @@ func (s *Server) allItems(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, 40021, "invalid groupId")
 		return
 	}
-	album := account.GalleryAlbums[groupID]
-	if album == nil {
-		writeError(w, http.StatusNotFound, 40404, "album not found")
-		return
+	var source []*AlbumChange
+	if groupID == 0 {
+		source = account.GalleryChanges
+	} else {
+		album := account.GalleryAlbums[groupID]
+		if album == nil {
+			writeError(w, http.StatusNotFound, 40404, "album not found")
+			return
+		}
+		source = album.Changes
 	}
 	tagText := r.URL.Query().Get("tag")
 	if tagText == "" {
@@ -246,7 +258,8 @@ func (s *Server) allItems(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, 40022, "invalid tag")
 		return
 	}
-	if tagSeq > int64(len(album.Changes)) {
+	globalHead := int64(len(account.GalleryChanges))
+	if tagSeq > globalHead+1 {
 		writeError(w, http.StatusBadRequest, 40023, "stale tag")
 		return
 	}
@@ -259,22 +272,35 @@ func (s *Server) allItems(w http.ResponseWriter, r *http.Request) {
 	if configured := s.state.allItemsPageSize(); configured > 0 && configured < pageSize {
 		pageSize = configured
 	}
-	entries := album.Changes[tagSeq:]
+	entries := make([]*AlbumChange, 0)
+	for _, change := range source {
+		if tagSeq == 0 || change.Tag >= tagSeq {
+			entries = append(entries, change)
+		}
+	}
 	page := entries[:min(pageSize, len(entries))]
+	lastPage := len(page) >= len(entries)
 	content := make([]map[string]any, 0, len(page))
 	for _, change := range page {
 		row := galleryAssetJSON(change.Asset)
 		row["status"] = change.Status
+		row["groupId"] = change.AlbumID
+		row["tag"] = strconv.FormatInt(change.Tag, 10)
 		content = append(content, row)
 	}
-	syncSeq := tagSeq + int64(len(page))
+	var syncSeq int64
+	if !lastPage && len(page) > 0 {
+		syncSeq = page[len(page)-1].Tag + 1
+	} else {
+		syncSeq = max(tagSeq, globalHead+1)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"code":   0,
 		"result": "ok",
 		"data": map[string]any{
 			"content":  content,
 			"syncTag":  strconv.FormatInt(syncSeq, 10),
-			"lastPage": len(page) >= len(entries),
+			"lastPage": lastPage,
 		},
 	})
 }
