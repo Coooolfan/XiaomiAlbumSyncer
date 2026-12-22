@@ -321,7 +321,6 @@ export default {
     },
     badge: {
       recommended: '推荐',
-      beta: 'Beta',
     },
     title: {
       create: '创建计划任务',
@@ -417,6 +416,7 @@ export default {
       syncModeTimelineHint: '通过对比上一次同步的相册时间线，将获取范围限定为存在变动的日期。',
       syncModeCursorHint:
         '从上次同步位点读取变化记录，支持断点续拉；首次同步或位点失效时自动建立全量基线。',
+      recordingFullOnlyHint: '包含录音相册仅支持全量刷新，如需增量同步建议单独建任务。',
       rewriteExifTime: '填充 EXIF 时间',
       rewriteExifTimeHint: '将云端记录的资产时间写入 EXIF，仅在文件缺少 EXIF 时间时生效。',
       skipExistingFile: '跳过已存在文件',

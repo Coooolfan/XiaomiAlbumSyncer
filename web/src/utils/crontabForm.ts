@@ -73,7 +73,7 @@ export function createEmptyCronForm(defaultTz: string, accountId: number): Local
     name: i18n.global.t('cronform.field.defaultName'),
     description: '',
     enabled: true,
-    syncMode: 'TIMELINE' satisfies CrontabSyncMode,
+    syncMode: 'CURSOR' satisfies CrontabSyncMode,
     accountId,
     config: createDefaultCronConfig(defaultTz),
     albumIds: [],

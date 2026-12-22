@@ -326,7 +326,6 @@ const messages: typeof zh = {
     },
     badge: {
       recommended: 'Recommended',
-      beta: 'Beta',
     },
     title: {
       create: 'Create scheduled task',
@@ -424,6 +423,8 @@ const messages: typeof zh = {
         'Compares the album timeline from the previous sync and only fetches assets on dates that changed.',
       syncModeCursorHint:
         'Read changes from the previous sync cursor with resume support. The first sync or an invalid cursor builds a full baseline.',
+      recordingFullOnlyHint:
+        'Tasks with recordings only support full refresh. Split recordings into a separate task for incremental sync.',
       rewriteExifTime: 'Fill EXIF time',
       rewriteExifTimeHint:
         'Writes the asset time recorded in the cloud into EXIF, only when the file has no EXIF time.',

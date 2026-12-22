@@ -75,6 +75,13 @@ const stepFields: Partial<Record<Step, readonly string[]>> = {
 const hasRecordingAlbum = computed(() =>
   form.value.albumIds.some((id) => formAlbumOptions.value.find((o) => o.value === id)?.recording),
 )
+const hasRecordingWithOtherAlbums = computed(
+  () =>
+    hasRecordingAlbum.value &&
+    form.value.albumIds.some(
+      (id) => !formAlbumOptions.value.find((o) => o.value === id)?.recording,
+    ),
+)
 
 const isICloud = computed(() => selectedAccount.value?.provider === 'ICLOUD')
 const canSubscribeCloudEvents = computed(
@@ -83,11 +90,17 @@ const canSubscribeCloudEvents = computed(
 watch(
   [
     isICloud,
+    hasRecordingAlbum,
     canSubscribeCloudEvents,
     () => form.value.config.checkSha1,
     () => form.value.config.subscribeCloudEvents,
   ],
-  ([icloud, canSubscribe]) => {
+  ([icloud, recording, canSubscribe], oldValues) => {
+    if (recording && form.value.syncMode !== 'FULL') {
+      form.value.syncMode = 'FULL'
+    } else if (oldValues?.[1] && !recording && !props.isEditing && form.value.syncMode === 'FULL') {
+      form.value.syncMode = 'CURSOR'
+    }
     if (icloud && form.value.syncMode === 'TIMELINE') form.value.syncMode = 'CURSOR'
     if (!icloud && form.value.config.checkSha1) {
       form.value.config = { ...form.value.config, checkSha1: false }
@@ -100,15 +113,15 @@ watch(
 )
 
 const recommendedMode = computed<CrontabSyncMode>(() =>
-  isICloud.value ? 'CURSOR' : hasRecordingAlbum.value ? 'FULL' : 'TIMELINE',
+  hasRecordingAlbum.value ? 'FULL' : 'CURSOR',
 )
 
 const syncModeCards = computed(() =>
   (
     [
-      ['FULL', 'Full', 'pi-database'],
-      ['TIMELINE', 'Timeline', 'pi-history'],
       ['CURSOR', 'Cursor', 'pi-bolt'],
+      ['TIMELINE', 'Timeline', 'pi-history'],
+      ['FULL', 'Full', 'pi-database'],
     ] as const
   )
     .filter(([value]) => !isICloud.value || value !== 'TIMELINE')
@@ -117,12 +130,8 @@ const syncModeCards = computed(() =>
       icon,
       label: t(`cronform.advanced.syncMode${key}`),
       desc: t(`cronform.advanced.syncMode${key}Hint`),
-      badge:
-        value === 'CURSOR'
-          ? ('beta' as const)
-          : recommendedMode.value === value
-            ? ('recommended' as const)
-            : null,
+      recommended: recommendedMode.value === value,
+      disabled: hasRecordingAlbum.value && value !== 'FULL',
     })),
 )
 
@@ -142,6 +151,7 @@ function goBack() {
 }
 
 function selectSyncMode(mode: CrontabSyncMode) {
+  if (hasRecordingAlbum.value && mode !== 'FULL') return
   form.value.syncMode = mode
   nextStep()
 }
@@ -327,6 +337,16 @@ watch(
                 class="w-full"
                 filter
               />
+              <Message
+                v-if="hasRecordingWithOtherAlbums"
+                severity="warn"
+                variant="simple"
+                icon="pi pi-exclamation-triangle"
+              >
+                <div class="text-[13px]">
+                  {{ t('cronform.advanced.recordingFullOnlyHint') }}
+                </div>
+              </Message>
             </div>
 
             <div class="grid grid-cols-3 gap-4">
@@ -366,6 +386,16 @@ watch(
 
           <!-- 同步模式 -->
           <div v-else-if="step === 'mode'" key="mode" class="flex flex-col gap-3 pt-2">
+            <Message
+              v-if="hasRecordingWithOtherAlbums"
+              severity="warn"
+              variant="simple"
+              icon="pi pi-exclamation-triangle"
+            >
+              <div class="text-[13px]">
+                {{ t('cronform.advanced.recordingFullOnlyHint') }}
+              </div>
+            </Message>
             <OptionCard
               v-for="card in syncModeCards"
               :key="card.value"
@@ -373,12 +403,13 @@ watch(
               :label="card.label"
               :desc="card.desc"
               :selected="form.syncMode === card.value"
+              :disabled="card.disabled"
               @click="selectSyncMode(card.value)"
             >
-              <template v-if="card.badge" #badge>
+              <template v-if="card.recommended" #badge>
                 <Tag
-                  :value="t(`cronform.badge.${card.badge}`)"
-                  :severity="card.badge === 'beta' ? 'warn' : 'success'"
+                  :value="t('cronform.badge.recommended')"
+                  severity="success"
                   class="text-xs! px-1.5! py-0!"
                 />
               </template>
