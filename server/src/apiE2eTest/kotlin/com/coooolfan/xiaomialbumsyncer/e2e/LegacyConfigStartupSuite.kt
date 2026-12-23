@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.charset.StandardCharsets
@@ -59,6 +60,7 @@ class LegacyConfigStartupSuite {
     }
 
     @Test
+    @Tag("exhaustive-config-combinations")
     fun startsWithEveryCrontabConfigCombination(@TempDir root: Path) {
         val target = System.getProperty("xiaomi.e2e.target", "jvm")
         val total = CrontabConfigCases.total
