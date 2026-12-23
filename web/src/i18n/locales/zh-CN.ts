@@ -790,7 +790,8 @@ export default {
       displayNamePlaceholder: '例如：Pocket ID、Authentik、Authelia',
       issuerUrl: 'Issuer URL',
       issuerUrlPlaceholder: 'https://id.example.com',
-      issuerUrlHint: '提供商基础地址，系统将自动请求 /.well-known/openid-configuration',
+      issuerUrlHint:
+        '测试连接、绑定或登录时，系统会通过 /.well-known/openid-configuration 自动获取提供商端点，不会改写表单。',
       testDiscovery: '测试连接',
       testDiscoverySuccess: '连接成功，已发现提供商：{issuer}',
       testDiscoveryFailed: '连接测试失败',

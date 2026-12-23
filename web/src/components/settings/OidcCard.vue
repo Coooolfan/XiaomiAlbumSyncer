@@ -437,33 +437,27 @@ onMounted(async () => {
 <template>
   <div class="space-y-6">
     <SettingSection :title="t('tokens.oidc.title')" :description="t('tokens.oidc.description')">
-      <!-- 独立开关 -->
-      <div
-        v-if="authSettings"
-        class="mb-5 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/40 px-3.5 py-3"
-      >
-        <div class="flex items-center justify-between gap-4">
-          <div class="min-w-0">
-            <div class="text-sm font-medium text-slate-800 dark:text-slate-100">
-              {{ t('tokens.oidc.loginSwitchLabel') }}
-            </div>
-            <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              {{ t('tokens.oidc.loginSwitchDesc') }}
-            </div>
-          </div>
+      <template #actions>
+        <span
+          v-if="authSettings"
+          v-tooltip.bottom="t('tokens.oidc.loginSwitchDesc')"
+          class="flex h-7 items-center"
+        >
           <ToggleSwitch
+            :aria-label="t('tokens.oidc.loginSwitchLabel')"
             :modelValue="authSettings.oidcLoginEnabled"
             :disabled="updatingSwitch || (!authSettings.oidcLoginEnabled && !canEnableOidc)"
             @update:modelValue="onToggleOidcLogin"
           />
-        </div>
-        <div
-          v-if="!canEnableOidc && !authSettings.oidcLoginEnabled"
-          class="mt-2 text-xs text-slate-500 dark:text-slate-400"
-        >
-          {{ t('tokens.oidc.loginSwitchPrereq') }}
-        </div>
-      </div>
+        </span>
+      </template>
+
+      <p
+        v-if="authSettings && !canEnableOidc && !authSettings.oidcLoginEnabled"
+        class="mb-4 text-xs text-slate-500 dark:text-slate-400"
+      >
+        {{ t('tokens.oidc.loginSwitchPrereq') }}
+      </p>
 
       <!-- 提供商配置 -->
       <div class="space-y-4">
@@ -612,7 +606,8 @@ onMounted(async () => {
         <DataTable
           :value="bindings"
           :loading="loading"
-          class="text-sm"
+          class="bindings text-sm"
+          size="small"
           stripedRows
           :pt="{
             table: { class: 'min-w-full' },
@@ -625,12 +620,12 @@ onMounted(async () => {
             </div>
           </template>
 
-          <Column field="name" :header="t('common.field.name')" class="font-medium" />
           <Column :header="t('tokens.oidc.colAccount')">
             <template #body="{ data }">
-              <span class="font-mono text-xs text-slate-600 dark:text-slate-300">
+              <div class="font-medium [overflow-wrap:anywhere]">{{ data.name }}</div>
+              <div class="text-xs text-slate-500 dark:text-slate-400 [overflow-wrap:anywhere]">
                 {{ formatIdentity(data) }}
-              </span>
+              </div>
             </template>
           </Column>
           <Column :header="t('tokens.oidc.colStatus')">
@@ -647,19 +642,22 @@ onMounted(async () => {
           </Column>
           <Column :header="t('tokens.table.createdAt')">
             <template #body="{ data }">
-              {{ formatDate(data.createdAt) }}
+              <span class="date-label">{{ t('tokens.table.createdAt') }} </span>
+              <span class="text-xs tabular-nums">{{ formatDate(data.createdAt) }}</span>
             </template>
           </Column>
           <Column :header="t('tokens.passkey.colLastUsed')">
             <template #body="{ data }">
-              {{ formatDate(data.lastUsedAt) }}
+              <span class="date-label">{{ t('tokens.passkey.colLastUsed') }} </span>
+              <span class="text-xs tabular-nums">{{ formatDate(data.lastUsedAt) }}</span>
             </template>
           </Column>
-          <Column :header="t('tokens.table.actions')" style="width: 110px">
+          <Column :header="t('tokens.table.actions')">
             <template #body="{ data }">
               <div class="flex gap-1">
                 <Button
                   icon="pi pi-pencil"
+                  :aria-label="t('tokens.passkey.rename')"
                   severity="secondary"
                   text
                   rounded
@@ -669,6 +667,7 @@ onMounted(async () => {
                 />
                 <Button
                   icon="pi pi-trash"
+                  :aria-label="t('common.action.delete')"
                   severity="danger"
                   text
                   rounded
@@ -788,3 +787,55 @@ onMounted(async () => {
     </template>
   </Dialog>
 </template>
+
+<style scoped>
+.bindings {
+  container-type: inline-size;
+}
+
+.bindings :deep(:is(th, td):not(:first-child)) {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.date-label {
+  display: none;
+}
+
+@container (max-width: 44rem) {
+  .bindings :deep(:is(th, td):not(:first-child)) {
+    width: auto;
+  }
+
+  .bindings :deep(thead) {
+    display: none;
+  }
+
+  .bindings :deep(tbody tr) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .bindings :deep(tbody tr td) {
+    grid-column: 1 / -1;
+    padding-block: 0.25rem;
+    border: none;
+  }
+
+  .bindings :deep(td:first-child:not(:only-child)) {
+    grid-column: 1;
+  }
+
+  .bindings :deep(td:last-child:not(:only-child)) {
+    grid-area: 1 / 2;
+  }
+
+  .date-label {
+    display: inline-block;
+    min-width: 6em;
+    font-size: 0.75rem;
+    opacity: 0.7;
+  }
+}
+</style>

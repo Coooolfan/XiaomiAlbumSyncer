@@ -824,7 +824,7 @@ const messages: typeof zh = {
       issuerUrl: 'Issuer URL',
       issuerUrlPlaceholder: 'https://id.example.com',
       issuerUrlHint:
-        'Base issuer URL; /.well-known/openid-configuration will be fetched automatically',
+        'Testing the connection, linking an account or signing in discovers provider endpoints via /.well-known/openid-configuration without changing this form.',
       testDiscovery: 'Test connection',
       testDiscoverySuccess: 'Connected. Discovered issuer: {issuer}',
       testDiscoveryFailed: 'Connection test failed',

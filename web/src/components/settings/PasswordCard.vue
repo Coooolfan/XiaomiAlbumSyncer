@@ -124,31 +124,26 @@ async function confirmUpdatePassword() {
     :title="t('nav.sections.password')"
     :description="t('settings.password.description')"
   >
-    <div
-      v-if="authSettings"
-      class="mb-4 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/40 px-3.5 py-3"
-    >
-      <div class="flex items-center justify-between gap-4">
-        <div class="min-w-0">
-          <div class="text-sm font-medium text-slate-800 dark:text-slate-100">
-            {{ t('settings.password.loginSwitchLabel') }}
-          </div>
-          <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            {{ t('settings.password.loginSwitchDesc') }}
-          </div>
-        </div>
+    <template #actions>
+      <span
+        v-if="authSettings"
+        v-tooltip.bottom="t('settings.password.loginSwitchDesc')"
+        class="flex h-7 items-center"
+      >
         <ToggleSwitch
+          :aria-label="t('settings.password.loginSwitchLabel')"
           :modelValue="authSettings.passwordLoginEnabled"
           :disabled="updatingSwitch"
           @update:modelValue="onTogglePasswordLogin"
         />
-      </div>
-      <div
-        v-if="authSettings.passwordForcedByEnv"
-        class="mt-2.5 rounded-md bg-amber-50 dark:bg-amber-950/35 text-amber-700 dark:text-amber-300 text-xs px-2.5 py-1.5 ring-1 ring-amber-200 dark:ring-amber-900/60"
-      >
-        {{ t('settings.password.forcedByEnvHint') }}
-      </div>
+      </span>
+    </template>
+
+    <div
+      v-if="authSettings?.passwordForcedByEnv"
+      class="mb-4 rounded-md bg-amber-50 dark:bg-amber-950/35 text-amber-700 dark:text-amber-300 text-xs px-2.5 py-1.5 ring-1 ring-amber-200 dark:ring-amber-900/60"
+    >
+      {{ t('settings.password.forcedByEnvHint') }}
     </div>
 
     <InputText

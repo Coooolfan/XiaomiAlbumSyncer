@@ -253,25 +253,20 @@ async function doDelete(credentialId: string) {
 
 <template>
   <SettingSection :title="t('tokens.passkey.title')" :description="t('tokens.passkey.description')">
-    <!-- 独立开关 -->
-    <div
-      v-if="authSettings"
-      class="mb-4 flex items-center justify-between gap-4 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/40 px-3.5 py-3"
-    >
-      <div class="min-w-0">
-        <div class="text-sm font-medium text-slate-800 dark:text-slate-100">
-          {{ t('tokens.passkey.loginSwitchLabel') }}
-        </div>
-        <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-          {{ t('tokens.passkey.loginSwitchDesc') }}
-        </div>
-      </div>
-      <ToggleSwitch
-        :modelValue="authSettings.passkeyLoginEnabled"
-        :disabled="updatingSwitch"
-        @update:modelValue="onTogglePasskeyLogin"
-      />
-    </div>
+    <template #actions>
+      <span
+        v-if="authSettings"
+        v-tooltip.bottom="t('tokens.passkey.loginSwitchDesc')"
+        class="flex h-7 items-center"
+      >
+        <ToggleSwitch
+          :aria-label="t('tokens.passkey.loginSwitchLabel')"
+          :modelValue="authSettings.passkeyLoginEnabled"
+          :disabled="updatingSwitch"
+          @update:modelValue="onTogglePasskeyLogin"
+        />
+      </span>
+    </template>
 
     <!-- WebAuthn 不支持警告 -->
     <div
