@@ -563,8 +563,7 @@ export default {
       description: '管理密码登录开关并更新控制台登录密码',
       loginSwitchLabel: '启用密码登录',
       loginSwitchDesc: '允许使用本地密码登录控制台（至少需保留一种可用登录方式）',
-      forcedByEnvHint:
-        '当前环境变量 XAS_FORCE_ALLOW_PASSWORD_LOGIN=true 生效中，密码登录会被强制放行。',
+      forcedByEnvHint: '环境变量 XAS_FORCE_ALLOW_PASSWORD_LOGIN 已强制开启密码登录，暂时无法关闭。',
       switchUpdated: '密码登录状态已更新',
       currentPlaceholder: '输入当前密码',
       newPlaceholder: '输入新密码',

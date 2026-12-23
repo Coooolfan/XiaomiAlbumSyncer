@@ -43,7 +43,7 @@ async function loadAuthSettings() {
 }
 
 async function onTogglePasswordLogin(enabled: boolean) {
-  if (!authSettings.value || updatingSwitch.value) return
+  if (!authSettings.value || authSettings.value.passwordForcedByEnv || updatingSwitch.value) return
   updatingSwitch.value = true
   try {
     authSettings.value = await api.authController.updateAuthSettings({
@@ -132,8 +132,8 @@ async function confirmUpdatePassword() {
       >
         <ToggleSwitch
           :aria-label="t('settings.password.loginSwitchLabel')"
-          :modelValue="authSettings.passwordLoginEnabled"
-          :disabled="updatingSwitch"
+          :modelValue="authSettings.passwordForcedByEnv || authSettings.passwordLoginEnabled"
+          :disabled="authSettings.passwordForcedByEnv || updatingSwitch"
           @update:modelValue="onTogglePasswordLogin"
         />
       </span>

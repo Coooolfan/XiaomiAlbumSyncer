@@ -581,7 +581,7 @@ const messages: typeof zh = {
       loginSwitchDesc:
         'Allow signing in with the local password (at least one usable method must remain enabled)',
       forcedByEnvHint:
-        'XAS_FORCE_ALLOW_PASSWORD_LOGIN=true is active; password sign-in is forcibly allowed.',
+        'XAS_FORCE_ALLOW_PASSWORD_LOGIN keeps password sign-in enabled. You cannot turn it off here.',
       switchUpdated: 'Password sign-in setting updated',
       currentPlaceholder: 'Enter current password',
       newPlaceholder: 'Enter new password',
