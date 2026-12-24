@@ -841,8 +841,9 @@ const messages: typeof zh = {
       callbackUrlHint: 'Add this URL to the Redirect URI list in your OIDC provider',
       copyCallback: 'Copy',
       callbackCopied: 'Callback URL copied',
-      customRedirectUri: 'Custom callback URL (optional)',
-      customRedirectUriPlaceholder: 'Leave blank to auto-detect from the current access URL',
+      resetCallback: 'Reset to default',
+      editCallbackHint:
+        'Leave blank to use the current origin. Save the configuration to apply changes.',
       saveConfig: 'Save configuration',
       configSaved: 'OIDC configuration saved',
       configSaveFailed: 'Failed to save OIDC configuration',

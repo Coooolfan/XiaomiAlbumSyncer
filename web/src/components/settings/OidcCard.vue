@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Button from 'primevue/button'
@@ -43,7 +43,7 @@ const clientId = ref('')
 const clientSecret = ref('')
 const clearSecretRequested = ref(false)
 const scopes = ref('openid profile email')
-const redirectUri = ref('')
+const callbackDraft = ref<string | null>(null)
 
 // 绑定弹窗
 const showBindDialog = ref(false)
@@ -59,13 +59,27 @@ const renaming = ref(false)
 
 const isFirstBinding = computed(() => bindings.value.length === 0)
 
-const effectiveCallbackUrl = computed(() => {
-  if (redirectUri.value.trim()) return redirectUri.value.trim()
+const defaultCallbackUrl = computed(() => {
   if (typeof window !== 'undefined' && window.location?.origin) {
     return `${window.location.origin}/api/oidc/callback`
   }
   return configView.value?.suggestedRedirectUri ?? ''
 })
+
+const redirectUri = computed(() => {
+  const saved = configView.value?.redirectUri ?? ''
+  if (callbackDraft.value === null) return saved
+  const draft = callbackDraft.value.trim()
+  return !saved && draft === defaultCallbackUrl.value ? '' : draft
+})
+
+const effectiveCallbackUrl = computed(() => redirectUri.value || defaultCallbackUrl.value)
+
+async function editCallbackUrl() {
+  callbackDraft.value = effectiveCallbackUrl.value
+  await nextTick()
+  document.getElementById('oidc-callback')?.focus()
+}
 
 const canEnableOidc = computed(() => {
   const s = authSettings.value
@@ -100,7 +114,7 @@ function applyConfigView(view: OidcConfigView) {
   clientSecret.value = ''
   clearSecretRequested.value = false
   scopes.value = view.scopes
-  redirectUri.value = view.redirectUri
+  callbackDraft.value = null
 }
 
 async function loadAll() {
@@ -251,7 +265,7 @@ async function onSaveConfig() {
         clientId: clientId.value.trim(),
         clientSecret: secretPayload,
         scopes: scopes.value.trim(),
-        redirectUri: redirectUri.value.trim(),
+        redirectUri: redirectUri.value,
       },
     })
     applyConfigView(saved)
@@ -556,14 +570,21 @@ onMounted(async () => {
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+          <label
+            for="oidc-callback"
+            class="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1"
+          >
             {{ t('tokens.oidc.callbackUrl') }}
           </label>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
             <InputText
-              :modelValue="effectiveCallbackUrl"
-              readonly
-              class="flex-1 font-mono text-xs"
+              id="oidc-callback"
+              :modelValue="callbackDraft ?? effectiveCallbackUrl"
+              :placeholder="defaultCallbackUrl"
+              :readonly="callbackDraft === null || savingConfig"
+              class="min-w-0 flex-auto basis-full sm:basis-0 font-mono text-xs"
+              @update:modelValue="callbackDraft = $event ?? ''"
+              @keydown.esc="callbackDraft = null"
             />
             <Button
               :label="t('tokens.oidc.copyCallback')"
@@ -572,21 +593,40 @@ onMounted(async () => {
               size="small"
               @click="copyCallbackUrl"
             />
+            <Button
+              v-if="callbackDraft === null"
+              :label="t('common.action.edit')"
+              icon="pi pi-pencil"
+              severity="secondary"
+              size="small"
+              :disabled="savingConfig || loading"
+              @click="editCallbackUrl"
+            />
+            <template v-else>
+              <Button
+                :label="t('tokens.oidc.resetCallback')"
+                severity="secondary"
+                size="small"
+                :disabled="savingConfig || !redirectUri"
+                @click="callbackDraft = ''"
+              />
+              <Button
+                :label="t('common.action.cancel')"
+                severity="secondary"
+                text
+                size="small"
+                :disabled="savingConfig"
+                @click="callbackDraft = null"
+              />
+            </template>
           </div>
           <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {{ t('tokens.oidc.callbackUrlHint') }}
+            {{
+              callbackDraft === null
+                ? t('tokens.oidc.callbackUrlHint')
+                : t('tokens.oidc.editCallbackHint')
+            }}
           </p>
-        </div>
-
-        <div>
-          <label class="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
-            {{ t('tokens.oidc.customRedirectUri') }}
-          </label>
-          <InputText
-            v-model="redirectUri"
-            :placeholder="t('tokens.oidc.customRedirectUriPlaceholder')"
-            class="w-full"
-          />
         </div>
       </div>
 
