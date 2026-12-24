@@ -251,6 +251,43 @@ jobs:
           name: jar
           path: dist
 
+      - name: 裁剪 Docker 镜像用 JAR 中的 SQLite 原生库
+        run: |
+          python3 - "dist/xiaomi-album-syncer-v${VERSION}.jar" <<'PY'
+          import os, subprocess, sys, zipfile
+
+          jar_path = sys.argv[1]
+          keep = {
+              "org/sqlite/native/Linux/x86_64/libsqlitejdbc.so",
+              "org/sqlite/native/Linux/aarch64/libsqlitejdbc.so",
+          }
+          before = os.path.getsize(jar_path)
+          with zipfile.ZipFile(jar_path, "r") as zf:
+              names = zf.namelist()
+          missing = keep - set(names)
+          if missing:
+              raise SystemExit(f"缺少预期 SQLite 原生库: {sorted(missing)}")
+          remove = [
+              n for n in names
+              if n.startswith("org/sqlite/native/") and not n.endswith("/") and n not in keep
+          ]
+          if not remove:
+              raise SystemExit("未找到可裁剪的 SQLite 原生库")
+          subprocess.run(["zip", "-q", "-d", jar_path, *remove], check=True)
+          with zipfile.ZipFile(jar_path, "r") as zf:
+              remaining = sorted(
+                  n for n in zf.namelist()
+                  if n.startswith("org/sqlite/native/") and not n.endswith("/")
+              )
+          if remaining != sorted(keep):
+              raise SystemExit(f"裁剪后 SQLite 原生库不符预期: {remaining}")
+          after = os.path.getsize(jar_path)
+          print(
+              f"已移除 {len(remove)} 个非目标平台 SQLite 原生库: "
+              f"{before / 1048576:.2f} MiB -> {after / 1048576:.2f} MiB"
+          )
+          PY
+
       - name: 登陆到 DockerHub
         uses: docker/login-action@v4
         with:

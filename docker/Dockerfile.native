@@ -1,11 +1,39 @@
+# syntax=docker/dockerfile:1
+
+FROM --platform=$BUILDPLATFORM ubuntu:noble AS exiftool-dist
+
+ARG EXIFTOOL_VERSION=13.68
+ARG EXIFTOOL_SHA256=d258d058c14feaefbffcc6a1776c45cadd1d29ee3fa6ff5533f558ca8c8a9523
+
+ADD --checksum=sha256:${EXIFTOOL_SHA256} \
+    "https://github.com/exiftool/exiftool/archive/refs/tags/${EXIFTOOL_VERSION}.tar.gz" \
+    /tmp/exiftool.tar.gz
+
+RUN mkdir -p /opt/exiftool && \
+    tar -xzf /tmp/exiftool.tar.gz -C /opt/exiftool --strip-components=1 \
+        "exiftool-${EXIFTOOL_VERSION}/exiftool" \
+        "exiftool-${EXIFTOOL_VERSION}/lib" \
+        "exiftool-${EXIFTOOL_VERSION}/README" \
+        "exiftool-${EXIFTOOL_VERSION}/LICENSE" && \
+    chmod 755 /opt/exiftool/exiftool
+
 FROM ubuntu:noble
 
 WORKDIR /app
 
-# 安装 ExifTool
+# 安装证书与 ExifTool 所需的最小 Perl core modules
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates libimage-exiftool-perl && \
-    rm -rf /var/lib/apt/lists/*
+    apt-get install -y --no-install-recommends \
+        ca-certificates \
+        perl-modules-5.38 && \
+    rm -rf \
+        /var/lib/apt/lists/* \
+        /var/log/apt/* \
+        /var/log/dpkg.log \
+        /var/cache/ldconfig/aux-cache
+
+COPY --from=exiftool-dist /opt/exiftool /opt/exiftool
+RUN ln -s /opt/exiftool/exiftool /usr/local/bin/exiftool
 
 # 由 Docker BuildKit 自动注入（amd64 / arm64）
 ARG TARGETARCH
