@@ -2,6 +2,8 @@
 
 本文档旨在从开发者角度深入解析 XiaomiAlbumSyncer 项目的架构、核心逻辑及开发配置。
 
+独立 JAR 与 Docker 镜像的依赖裁剪范围及验证要求见 [JVM 发行包瘦身方案](jar-size.md)。
+
 iCloud 协议、认证、同步位点及存储约定见 [iCloud Photos 开发参考](icloud-api.md)。小米云实时事件推送协议与集成设计见 [小米云实时事件推送参考](xiaomi-cloud-push.md)。
 
 ## 1. 项目概览
