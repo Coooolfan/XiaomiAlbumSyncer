@@ -99,21 +99,29 @@ class ApiE2eSuite {
         )
         assertFalse(account.has("credentials"))
         assertFalse(account.has("passToken"))
+        assertEquals("UNVERIFIED", account.path("authState").asText())
         val accountId = account.path("id").asLong()
         val accountList = api.json(api.get("/api/account").expect(200))
         assertFalse(accountList.toString().contains("mock-pass-token"))
         assertFalse(accountList.toString().contains("credentials"))
-        api.put(
-            "/api/account/$accountId",
-            mapOf(
-                "nickname" to "Mock Xiaomi Updated",
-                "passToken" to "mock-pass-token",
-                "userId" to "mock-user",
-            )
-        ).expect(200)
+        val updatedXiaomi = api.json(
+            api.put(
+                "/api/account/$accountId",
+                mapOf(
+                    "nickname" to "Mock Xiaomi Updated",
+                    "userId" to "mock-user",
+                )
+            ).expect(200)
+        )
+        assertEquals("Mock Xiaomi Updated", updatedXiaomi.path("nickname").asText())
 
         val albums = api.json(api.get("/api/album/latest/$accountId").expect(200))
         assertEquals(3, albums.size())
+        val refreshedAccounts = api.json(api.get("/api/account").expect(200))
+        assertEquals(
+            "READY",
+            refreshedAccounts.first { it.path("id").asLong() == accountId }.path("authState").asText(),
+        )
         val cameraAlbumId = findAlbumId(albums, "1")
         val screenshotsAlbumId = findAlbumId(albums, "2")
         val audioAlbumId = findAlbumId(albums, "-1")
@@ -282,11 +290,44 @@ class ApiE2eSuite {
         assertEquals("MFA_REQUIRED", login.path("state").asText())
         val accountId = login.path("accountId").asLong()
         api.post("/api/icloud/$accountId/verify", mapOf("code" to "000000")).expect(400)
+        assertEquals("MFA_REQUIRED", api.json(api.get("/api/icloud/$accountId/status").expect(200)).path("state").asText())
+        // 验证码错误后无需重新输入密码，直接利用已保存凭据重新发送验证码
+        val resent = api.json(
+            api.post(
+                "/api/icloud/login",
+                mapOf(
+                    "appleId" to "mock-apple@example.com",
+                    "password" to "",
+                    "domain" to "com",
+                    "nickname" to "Mock iCloud",
+                    "accountId" to accountId,
+                ),
+            ).expect(200)
+        )
+        assertEquals("MFA_REQUIRED", resent.path("state").asText())
         val verified = api.json(
             api.post("/api/icloud/$accountId/verify", mapOf("code" to "123456")).expect(200)
         )
         assertEquals("READY", verified.path("state").asText())
         assertEquals("com", api.json(api.get("/api/icloud/$accountId/status").expect(200)).path("domain").asText())
+        // 已认证 iCloud 账号无需密码即可仅修改昵称
+        val renamedICloud = api.json(
+            api.post(
+                "/api/icloud/login",
+                mapOf(
+                    "appleId" to "mock-apple@example.com",
+                    "password" to "",
+                    "domain" to "com",
+                    "nickname" to "Mock iCloud Renamed",
+                    "accountId" to accountId,
+                ),
+            ).expect(200)
+        )
+        assertEquals("READY", renamedICloud.path("state").asText())
+        val accountsAfterRename = api.json(api.get("/api/account").expect(200))
+        val icloudRow = accountsAfterRename.first { it.path("id").asLong() == accountId }
+        assertEquals("Mock iCloud Renamed", icloudRow.path("nickname").asText())
+        assertEquals("READY", icloudRow.path("authState").asText())
 
         val albums = api.json(api.get("/api/album/latest/$accountId").expect(200))
         val allPhotosId = findAlbumByName(albums, "所有照片")

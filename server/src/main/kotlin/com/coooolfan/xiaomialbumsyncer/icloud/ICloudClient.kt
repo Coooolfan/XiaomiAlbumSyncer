@@ -23,8 +23,12 @@ internal data class ICloudCredentials(
     val state: String = "READY",
 )
 
-internal class ICloudApiException(val status: Int, val serverCode: String = "") : RuntimeException(
-    when {
+internal class ICloudApiException(
+    val status: Int,
+    val serverCode: String = "",
+    detail: String? = null,
+) : RuntimeException(
+    detail ?: when {
         status == 401 -> "Apple 账号密码或验证码无效，请重新登录"
         status == 409 -> "iCloud 需要双重认证，请在账号设置中输入验证码"
         status == 412 -> "Apple 账号需要在 iCloud 网页完成账号设置或条款确认"
@@ -71,10 +75,13 @@ internal class ICloudClient(val credentials: ICloudCredentials, endpoints: Endpo
         .readTimeout(120, TimeUnit.SECONDS).build()
     private var accountData: JsonNode? = null
     private var validatedAt = 0L
-    var mfaRequired: Boolean = false
+    var mfaRequired: Boolean = credentials.state == "MFA_REQUIRED"
         private set
 
     @Synchronized fun login(): Boolean {
+        // 重新发起认证前清除旧的临时认证会话头，避免过期的 scnt / sessionId 干扰新登录，保留信任令牌。
+        credentials.headers.remove("scnt")
+        credentials.headers.remove("X-Apple-ID-Session-Id")
         val srp = AppleSrp(credentials.appleId)
         val init = request("$auth/signin/init", mapOf("a" to b64(srp.publicKey), "accountName" to credentials.appleId, "protocols" to listOf("s2k", "s2k_fo")), authHeaders = true)
         val (m1, m2) = srp.proof(credentials.password, Base64.getDecoder().decode(init.path("salt").asText()),
@@ -98,7 +105,15 @@ internal class ICloudClient(val credentials: ICloudCredentials, endpoints: Endpo
 
     @Synchronized fun verify(code: String) {
         require(Regex("[0-9]{6}").matches(code)) { "请输入六位 Apple 验证码" }
-        request("$auth/verify/trusteddevice/securitycode", mapOf("securityCode" to mapOf("code" to code)), authHeaders = true)
+        try {
+            request("$auth/verify/trusteddevice/securitycode", mapOf("securityCode" to mapOf("code" to code)), authHeaders = true)
+        } catch (e: ICloudApiException) {
+            when (e.status) {
+                400 -> throw ICloudApiException(e.status, e.serverCode, "验证码错误，请重试或重新发送验证码")
+                401, 412 -> throw ICloudApiException(e.status, e.serverCode, "验证会话已失效，请重新发送验证码")
+                else -> throw e
+            }
+        }
         request("$auth/2sv/trust", method = "GET", authHeaders = true)
         accountLogin()
         mfaRequired = requiresMfa(accountData!!)
@@ -106,8 +121,8 @@ internal class ICloudClient(val credentials: ICloudCredentials, endpoints: Endpo
     }
 
     @Synchronized fun ensureAuthenticated(force: Boolean = false) {
+        if (mfaRequired) throw ICloudApiException(409)
         if (!force && validatedAt > System.currentTimeMillis() - 10 * 60_000 && accountData != null) {
-            if (mfaRequired) throw ICloudApiException(409)
             return
         }
         if (!force && credentials.headers["X-Apple-Session-Token"] != null) {

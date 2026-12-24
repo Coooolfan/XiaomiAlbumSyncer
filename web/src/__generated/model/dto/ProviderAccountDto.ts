@@ -6,5 +6,6 @@ export type ProviderAccountDto = {
         readonly provider: CloudProvider;
         readonly nickname: string;
         readonly userId: string;
+        readonly authState: string;
     }
 }

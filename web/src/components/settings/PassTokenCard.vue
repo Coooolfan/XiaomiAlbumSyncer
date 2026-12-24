@@ -32,24 +32,12 @@ const albumsStore = useAlbumsStore()
 const crontabsStore = useCrontabsStore()
 
 const { accounts, loading } = storeToRefs(accountsStore)
-const icloudStates = ref<Record<number, string>>({})
-watch(
-  accounts,
-  async (list) => {
-    const results = await Promise.allSettled(
-      list
-        .filter((a) => a.provider === 'ICLOUD')
-        .map(async (a) => {
-          const status = await api.icloudController.status({ id: a.id })
-          return [a.id, status.state] as const
-        }),
-    )
-    icloudStates.value = Object.fromEntries(
-      results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])),
-    )
-  },
-  { immediate: true },
-)
+const authStateSeverity: Record<string, 'success' | 'secondary' | 'warn' | 'danger'> = {
+  READY: 'success',
+  UNVERIFIED: 'secondary',
+  MFA_REQUIRED: 'warn',
+  SESSION_EXPIRED: 'danger',
+}
 const saving = ref(false)
 const showDialog = ref(false)
 const isEditMode = ref(false)
@@ -63,6 +51,7 @@ const form = ref({
   userId: '',
   nickname: '',
   passToken: '',
+  authState: '',
 })
 
 // 扫码登录
@@ -189,7 +178,7 @@ function scheduleQrPoll(sessionId: string, seq: number) {
 
 function openAddDialog() {
   isEditMode.value = false
-  form.value = { id: 0, userId: '', nickname: '', passToken: '' }
+  form.value = { id: 0, userId: '', nickname: '', passToken: '', authState: '' }
   slideDir.value = 'slide-left'
   dialogStep.value = 'provider'
   showDialog.value = true
@@ -197,19 +186,19 @@ function openAddDialog() {
 
 function openEditDialog(account: Account) {
   isEditMode.value = true
-  // 根据 update 接口定义，passToken 是必填的
   form.value = {
     id: account.id,
     userId: account.userId,
     nickname: account.nickname,
     passToken: '',
+    authState: account.authState,
   }
   dialogStep.value = account.provider === 'ICLOUD' ? 'icloud' : 'manual'
   showDialog.value = true
 }
 
 async function onSave() {
-  if (!form.value.userId) {
+  if (!form.value.userId.trim()) {
     toast.add({
       severity: 'warn',
       summary: t('common.toast.warn'),
@@ -218,7 +207,7 @@ async function onSave() {
     })
     return
   }
-  if (!form.value.passToken) {
+  if (!isEditMode.value && !form.value.passToken.trim()) {
     toast.add({
       severity: 'warn',
       summary: t('common.toast.warn'),
@@ -228,15 +217,15 @@ async function onSave() {
     return
   }
 
-  const finalNickname = form.value.nickname || form.value.userId
+  const finalNickname = form.value.nickname.trim() || form.value.userId.trim()
 
   try {
     saving.value = true
     if (isEditMode.value) {
       await accountsStore.updateAccount(form.value.id, {
-        userId: form.value.userId,
+        userId: form.value.userId.trim(),
         nickname: finalNickname,
-        passToken: form.value.passToken,
+        passToken: form.value.passToken.trim() || undefined,
       })
       toast.add({
         severity: 'success',
@@ -246,9 +235,9 @@ async function onSave() {
       })
     } else {
       await accountsStore.createAccount({
-        userId: form.value.userId,
+        userId: form.value.userId.trim(),
         nickname: finalNickname,
-        passToken: form.value.passToken,
+        passToken: form.value.passToken.trim(),
       })
       toast.add({
         severity: 'success',
@@ -267,8 +256,17 @@ async function onSave() {
   }
 }
 
-async function onICloudCompleted(accountId: number) {
+async function onICloudCompleted(accountId: number, renamedOnly?: boolean) {
   showDialog.value = false
+  if (renamedOnly) {
+    toast.add({
+      severity: 'success',
+      summary: t('common.toast.success'),
+      detail: t('tokens.account.updated'),
+      life: 2000,
+    })
+    return
+  }
   toast.add({
     severity: 'success',
     summary: t('common.toast.success'),
@@ -344,12 +342,11 @@ function confirmDelete(account: Account) {
           <ProviderTag :provider="data.provider" full-name />
         </template>
       </Column>
-      <Column :header="t('tokens.icloud.status')">
+      <Column :header="t('tokens.account.authStatus')">
         <template #body="{ data }">
           <Tag
-            v-if="data.provider === 'ICLOUD' && icloudStates[data.id]"
-            :value="t(`tokens.icloud.states.${icloudStates[data.id]}`)"
-            :severity="icloudStates[data.id] === 'READY' ? 'success' : 'warn'"
+            :value="t(`tokens.account.authStates.${data.authState}`)"
+            :severity="authStateSeverity[data.authState] ?? 'secondary'"
           />
         </template>
       </Column>
@@ -463,6 +460,7 @@ function confirmDelete(account: Account) {
           :account-id="isEditMode ? form.id : undefined"
           :apple-id="form.userId"
           :nickname="form.nickname"
+          :initial-state="isEditMode ? form.authState : undefined"
           @completed="onICloudCompleted"
         />
 

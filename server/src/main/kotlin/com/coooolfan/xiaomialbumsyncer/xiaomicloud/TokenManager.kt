@@ -4,7 +4,10 @@ package com.coooolfan.xiaomialbumsyncer.xiaomicloud
 import com.coooolfan.xiaomialbumsyncer.config.XiaomiApiProperties
 import com.coooolfan.xiaomialbumsyncer.model.ProviderAccount
 import com.coooolfan.xiaomialbumsyncer.model.credentials
+import com.coooolfan.xiaomialbumsyncer.model.dto.XIAOMI_STATE_READY
+import com.coooolfan.xiaomialbumsyncer.model.dto.XIAOMI_STATE_SESSION_EXPIRED
 import com.coooolfan.xiaomialbumsyncer.model.dto.generateXiaomiDeviceId
+import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiAuthState
 import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiDeviceId
 import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiPassToken
 import com.coooolfan.xiaomialbumsyncer.model.dto.writeXiaomiCredentials
@@ -92,6 +95,7 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
                 ?: throw IllegalStateException("Account not found: $accountId")
             val value = load(account)
             passTokenAlerted.remove(accountId)
+            persistAuthState(accountId, XIAOMI_STATE_READY)
             cache[accountId] = CachedEntry(value, Instant.now())
             return value
         }
@@ -246,15 +250,28 @@ class TokenManager(private val sql: KSqlClient, private val notifyService: Notif
             return passToken to existingDeviceId
         }
         val newDeviceId = generateXiaomiDeviceId()
+        val existingState = readXiaomiAuthState(account.credentials)
         sql.executeUpdate(ProviderAccount::class) {
-            set(table.credentials, writeXiaomiCredentials(passToken, newDeviceId))
+            set(table.credentials, writeXiaomiCredentials(passToken, newDeviceId, existingState))
             where(table.id eq account.id)
         }
         log.info("已为存量小米账号 {} 补齐持久化 deviceId", account.id)
         return passToken to newDeviceId
     }
 
+    private fun persistAuthState(accountId: Long, state: String) {
+        val current = sql.findById(ProviderAccount::class, accountId) ?: return
+        val passToken = runCatching { readXiaomiPassToken(current.credentials) }.getOrNull() ?: return
+        if (readXiaomiAuthState(current.credentials) == state) return
+        val deviceId = readXiaomiDeviceId(current.credentials)
+        sql.executeUpdate(ProviderAccount::class) {
+            set(table.credentials, writeXiaomiCredentials(passToken, deviceId, state))
+            where(table.id eq accountId)
+        }
+    }
+
     private fun onPassTokenInvalid(account: ProviderAccount) {
+        persistAuthState(account.id, XIAOMI_STATE_SESSION_EXPIRED)
         if (!passTokenAlerted.add(account.id)) return
         log.error("账号 {}({}) 的 passToken 已失效，请在设置中更新", account.id, account.userId)
         CoroutineScope(Dispatchers.IO).launch {

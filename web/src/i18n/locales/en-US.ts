@@ -742,25 +742,26 @@ const messages: typeof zh = {
   },
   tokens: {
     icloud: {
-      status: 'Authentication',
-      states: {
-        READY: 'Authenticated',
-        MFA_REQUIRED: 'Verification required',
-        SESSION_EXPIRED: 'Sign in again',
-      },
       appleId: 'Apple Account',
       password: 'Account password',
+      passwordPlaceholderEdit: 'Leave blank to keep saved password',
       region: 'Account region',
       global: 'Global (icloud.com)',
       china: 'China mainland (icloud.com.cn)',
       code: 'Verification code',
       codeHint:
         'Enter the six-digit code shown on your trusted Apple device. You can resume verification by editing the account after closing this dialog.',
+      codeResent: 'Verification code resent. Check your trusted Apple device.',
       verify: 'Verify and connect',
+      resendCode: 'Resend code',
+      editCredentials: 'Edit account info',
+      backToVerify: 'Back to verification code',
       restart: 'Sign in again',
       login: 'Sign in to iCloud',
       loginHint:
         'Enable Access iCloud Data on the Web and turn off Advanced Data Protection in your iCloud settings.',
+      editHint:
+        'Leave the password blank if you are only changing the nickname, or enter a new password to sign in again.',
       connected: 'iCloud authenticated. Refresh albums to create a sync task',
     },
     table: {
@@ -891,8 +892,15 @@ const messages: typeof zh = {
       userIdPlaceholder: 'Enter userId',
       nicknamePlaceholder: 'Enter nickname',
       passTokenPlaceholder: 'Enter PassToken',
-      passTokenPlaceholderEdit: 'Enter a new PassToken to change it',
-      passTokenNote: 'Note: updating the account requires providing the PassToken again.',
+      passTokenPlaceholderEdit: 'Leave blank to keep the current PassToken',
+      passTokenNote: 'Leave blank if you are only updating the nickname.',
+      authStatus: 'Authentication',
+      authStates: {
+        READY: 'Authenticated',
+        UNVERIFIED: 'Unverified',
+        MFA_REQUIRED: 'Verification required',
+        SESSION_EXPIRED: 'Sign in again',
+      },
       enterUserId: 'Please enter a UserId',
       enterPassToken: 'Please enter a PassToken',
       added: 'Account added',

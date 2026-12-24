@@ -34,12 +34,12 @@ class ProviderAccountController(private val service: ProviderAccountService) {
         return service.create(create)
     }
 
-    /** 更新小米账号信息及凭据。 */
+    /** 更新小米账号信息及凭据（passToken 留空则保持原凭据不变）。 */
     @Api
     @Mapping("/{id}", method = [MethodType.PUT])
     @SaCheckLogin
     fun update(@Path id: Long, @Body update: XiaomiAccountInput): @FetchBy("DEFAULT_PROVIDER_ACCOUNT") ProviderAccount {
-        return service.update(update.toEntity(id), DEFAULT_PROVIDER_ACCOUNT)
+        return service.update(id, update, DEFAULT_PROVIDER_ACCOUNT)
     }
 
     /** 删除云服务账号及关联相册、定时任务。 */
@@ -56,6 +56,7 @@ class ProviderAccountController(private val service: ProviderAccountService) {
             provider()
             nickname()
             userId()
+            authState()
         }
     }
 }

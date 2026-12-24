@@ -23,7 +23,7 @@ class ICloudAccountService(
 
     @Synchronized fun login(input: ICloudLoginInput): ICloudAccountStatus {
         val appleId = input.appleId.trim()
-        require(appleId.isNotBlank() && input.password.isNotBlank()) { "Apple 账号和密码不能为空" }
+        require(appleId.isNotBlank()) { "Apple 账号不能为空" }
         require(input.domain in setOf("com", "cn")) { "iCloud 区域必须为 com 或 cn" }
         val existing = if (input.accountId != null) sql.findById(ProviderAccount::class, input.accountId)
             ?: throw BadRequestException("账号不存在") else sql.executeQuery(ProviderAccount::class) {
@@ -35,20 +35,34 @@ class ICloudAccountService(
         val previous = existing?.let {
             runCatching { mapper.readValue<ICloudCredentials>(it.credentials) }.getOrNull()
         }
-        val credentials = if (previous?.domain == input.domain) previous.copy(password = input.password)
-            else ICloudCredentials(appleId, input.password, input.domain)
+        val nextNickname = input.nickname.trim().ifBlank { appleId }
+
+        // 已认证账号仅修改昵称时直接更新数据库，不触发重新登录与双重认证。
+        if (existing != null && previous != null && input.password.isBlank() && previous.domain == input.domain && previous.state == "READY") {
+            sql.saveCommand(ProviderAccount {
+                id = existing.id
+                nickname = nextNickname
+            }, SaveMode.UPDATE_ONLY).execute()
+            return ICloudAccountStatus(existing.id, previous.state, previous.domain)
+        }
+
+        val resolvedPassword = input.password.ifBlank { previous?.password.orEmpty() }
+        require(resolvedPassword.isNotBlank()) { "Apple 账号和密码不能为空" }
+        val credentials = if (previous?.domain == input.domain) previous.copy(password = resolvedPassword)
+            else ICloudCredentials(appleId, resolvedPassword, input.domain)
         val client = open(credentials)
         val ready = try { client.login() } catch (e: ICloudApiException) { throw BadRequestException(e.message.orEmpty()) }
+        val nextState = if (ready) "READY" else "MFA_REQUIRED"
         val account = sql.saveCommand(ProviderAccount {
             if (existing != null) id = existing.id
             provider = CloudProvider.ICLOUD
             userId = appleId
-            nickname = input.nickname.trim().ifBlank { appleId }
-            this.credentials = mapper.writeValueAsString(client.credentials.copy(state = if (ready) "READY" else "MFA_REQUIRED"))
+            nickname = nextNickname
+            this.credentials = mapper.writeValueAsString(client.credentials.copy(state = nextState))
         }, if (existing == null) SaveMode.INSERT_ONLY else SaveMode.UPDATE_ONLY).execute().modifiedEntity
         clients[account.id] = client
         if (ready) alerted.remove(account.id)
-        return ICloudAccountStatus(account.id, if (ready) "READY" else "MFA_REQUIRED", credentials.domain)
+        return ICloudAccountStatus(account.id, nextState, credentials.domain)
     }
 
     fun status(accountId: Long): ICloudAccountStatus {
@@ -67,9 +81,12 @@ class ICloudAccountService(
         // 删除的账号即使曾经被缓存，也不能继续发起请求。
         val account = sql.findById(ProviderAccount::class, accountId) ?: throw BadRequestException("账号不存在")
         require(account.provider == CloudProvider.ICLOUD) { "该账号不是 iCloud 账号" }
-        val client = clients.computeIfAbsent(accountId) {
-            open(mapper.readValue<ICloudCredentials>(account.credentials))
+        val persisted = mapper.readValue<ICloudCredentials>(account.credentials)
+        // 等待用户输入双重认证验证码期间，避免后台同步请求重跑登录而覆盖 2FA 会话或改写状态。
+        if (!verifying && persisted.state == "MFA_REQUIRED") {
+            throw BadRequestException(ICloudApiException(409).message.orEmpty())
         }
+        val client = clients.computeIfAbsent(accountId) { open(persisted) }
         synchronized(client) {
             try {
                 val result = action(client)
@@ -116,6 +133,6 @@ class ICloudAccountService(
     }
 }
 
-data class ICloudLoginInput(val appleId: String, val password: String, val domain: String = "com", val nickname: String = "", val accountId: Long? = null)
+data class ICloudLoginInput(val appleId: String, val password: String = "", val domain: String = "com", val nickname: String = "", val accountId: Long? = null)
 data class ICloudVerifyInput(val code: String)
 data class ICloudAccountStatus(val accountId: Long, val state: String, val domain: String)

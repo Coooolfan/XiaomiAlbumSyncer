@@ -2462,6 +2462,9 @@
       "type": "com.coooolfan.xiaomialbumsyncer.icloud.ICloudAccountService$status$$inlined$readValue$1"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.icloud.ICloudAccountService$withClient$$inlined$readValue$1"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.icloud.ICloudAccountService$withClient$lambda$1$$inlined$readValue$1"
     },
     {
@@ -2579,6 +2582,16 @@
     {
       "type": "com.coooolfan.xiaomialbumsyncer.icloud.ICloudLoginInput",
       "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.Long"
+          ]
+        },
         {
           "name": "<init>",
           "parameterTypes": [
@@ -5626,6 +5639,10 @@
       "type": "com.coooolfan.xiaomialbumsyncer.model.ProviderAccountDraft$$$Impl",
       "methods": [
         {
+          "name": "getAuthState",
+          "parameterTypes": []
+        },
+        {
           "name": "getCredentials",
           "parameterTypes": []
         },
@@ -5670,6 +5687,9 @@
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.model.ProviderAccountProps$ALBUMS$1"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.model.ProviderAccountProps$AUTH_STATE$1"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.model.ProviderAccountProps$CREDENTIALS$1"
@@ -6526,6 +6546,16 @@
             "java.lang.String",
             "java.lang.String",
             "java.lang.String"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "int",
+            "kotlin.jvm.internal.DefaultConstructorMarker"
           ]
         }
       ]
