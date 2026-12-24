@@ -22,6 +22,7 @@ type Server struct {
 	mux       *http.ServeMux
 	icloud    *icloudLibrary
 	push      *PushHub
+	oidc      *oidcProvider
 }
 
 func NewServer(state *State, publicURL string) http.Handler {
@@ -31,6 +32,7 @@ func NewServer(state *State, publicURL string) http.Handler {
 func NewServerWithPush(state *State, publicURL string, push *PushHub) http.Handler {
 	server := &Server{state: state, publicURL: strings.TrimRight(publicURL, "/"), mux: http.NewServeMux(), push: push}
 	server.icloud = newIcloudLibrary(server.baseURL)
+	server.oidc = newOidcProvider(server.baseURL)
 	server.routes()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		state.stats.RecordRoute(r.URL.Path)
@@ -62,6 +64,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /_control/v1/stats", s.controlStats)
 	s.mux.HandleFunc("POST /_control/v1/notify", s.notify)
 	s.icloud.register(s.mux)
+	s.oidc.register(s.mux)
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.state.stats.Unexpected()
 		writeError(w, http.StatusNotFound, 40400, "route not found")
@@ -528,6 +531,7 @@ func (s *Server) reset(w http.ResponseWriter, r *http.Request) {
 	if s.push != nil {
 		s.push.Reset()
 	}
+	s.oidc.reset()
 	seed, revision := s.state.Health()
 	writeJSON(w, http.StatusOK, map[string]any{"seed": seed, "revision": revision})
 }

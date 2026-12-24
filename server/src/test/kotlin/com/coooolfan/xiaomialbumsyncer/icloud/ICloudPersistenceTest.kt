@@ -82,6 +82,32 @@ class ICloudPersistenceTest {
             assertEquals("SESSION_EXPIRED", restored.status(account.id).state)
             assertEquals(2, credentialWrites())
             assertEquals("Apple", sql.findById(ProviderAccount::class, account.id)!!.nickname)
+            // READY 账号仅改昵称时不发网络请求也不改凭据
+            val readyAccount = sql.saveCommand(ProviderAccount {
+                nickname = "Ready Apple"
+                provider = CloudProvider.ICLOUD
+                userId = "ready@example.com"
+                credentials = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper().writeValueAsString(
+                    ICloudCredentials("ready@example.com", "saved-password", "cn", state = "READY"))
+            }, org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY).execute().modifiedEntity
+            val renamedStatus = restored.login(ICloudLoginInput("ready@example.com", "", "cn", "Renamed Apple", readyAccount.id))
+            assertEquals("READY", renamedStatus.state)
+            assertEquals("Renamed Apple", sql.findById(ProviderAccount::class, readyAccount.id)!!.nickname)
+            assertEquals(2, credentialWrites())
+
+            // MFA_REQUIRED 账号在后台调用 withClient 时快速失败，不覆写为 SESSION_EXPIRED
+            val mfaAccount = sql.saveCommand(ProviderAccount {
+                nickname = "MFA Apple"
+                provider = CloudProvider.ICLOUD
+                userId = "mfa@example.com"
+                credentials = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper().writeValueAsString(
+                    ICloudCredentials("mfa@example.com", "saved-password", "cn", state = "MFA_REQUIRED"))
+            }, org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY).execute().modifiedEntity
+            assertThrows(com.coooolfan.xiaomialbumsyncer.exception.BadRequestException::class.java) {
+                restored.withClient(mfaAccount.id) { throw ICloudApiException(401) }
+            }
+            assertEquals("MFA_REQUIRED", restored.status(mfaAccount.id).state)
+
             assertFalse(Files.exists(directory.resolve("icloud.key")))
             source.connection.use { connection ->
                 connection.createStatement().use { statement ->

@@ -1,13 +1,17 @@
 package com.coooolfan.xiaomialbumsyncer.service
 
 import com.coooolfan.xiaomialbumsyncer.controller.ProviderAccountController.Companion.DEFAULT_PROVIDER_ACCOUNT
+import com.coooolfan.xiaomialbumsyncer.exception.BadRequestException
 import com.coooolfan.xiaomialbumsyncer.icloud.ICloudAccountService
 import com.coooolfan.xiaomialbumsyncer.model.ProviderAccount
 import com.coooolfan.xiaomialbumsyncer.model.userId
 import com.coooolfan.xiaomialbumsyncer.model.provider
 import com.coooolfan.xiaomialbumsyncer.model.CloudProvider
+import com.coooolfan.xiaomialbumsyncer.model.dto.XIAOMI_STATE_READY
+import com.coooolfan.xiaomialbumsyncer.model.dto.XIAOMI_STATE_UNVERIFIED
 import com.coooolfan.xiaomialbumsyncer.model.dto.XiaomiAccountInput
 import com.coooolfan.xiaomialbumsyncer.model.dto.generateXiaomiDeviceId
+import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiAuthState
 import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiDeviceId
 import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiPassToken
 import com.coooolfan.xiaomialbumsyncer.model.dto.writeXiaomiCredentials
@@ -62,7 +66,7 @@ class ProviderAccountService(
                 ?: generateXiaomiDeviceId()
             return update(
                 ProviderAccount(existing) {
-                    credentials = writeXiaomiCredentials(passToken, resolvedDeviceId)
+                    credentials = writeXiaomiCredentials(passToken, resolvedDeviceId, XIAOMI_STATE_READY)
                 },
                 DEFAULT_PROVIDER_ACCOUNT,
             )
@@ -71,9 +75,49 @@ class ProviderAccountService(
         val resolvedDeviceId = deviceId ?: generateXiaomiDeviceId()
         return sql.saveCommand(
             XiaomiAccountInput(nickname = userId, passToken = passToken, userId = userId)
-                .toEntity(deviceId = resolvedDeviceId),
+                .toEntity(deviceId = resolvedDeviceId, state = XIAOMI_STATE_READY),
             SaveMode.INSERT_ONLY,
         ).execute(DEFAULT_PROVIDER_ACCOUNT).modifiedEntity
+    }
+
+    /**
+     * 更新小米账号信息及可选凭据；passToken 留空时保留原有凭据与 deviceId。
+     * 仅修改昵称时保留原有认证状态，不清除 token 缓存也不重连 MiPush。
+     */
+    fun update(id: Long, input: XiaomiAccountInput, fetcher: Fetcher<ProviderAccount>): ProviderAccount {
+        val existing = sql.findById(ProviderAccount::class, id)
+            ?: throw IllegalArgumentException("账号不存在，ID: $id")
+        require(existing.provider == CloudProvider.XIAOMI) { "请使用 iCloud 登录接口更新该账号" }
+
+        val nextUserId = input.userId.trim()
+        if (nextUserId.isEmpty()) throw BadRequestException("User ID 不能为空")
+        val nextNickname = input.nickname.trim().ifBlank { nextUserId }
+        val nextPassToken = input.passToken?.trim().orEmpty()
+
+        if (nextPassToken.isEmpty()) {
+            val userIdChanged = nextUserId != existing.userId
+            val updated = ProviderAccount {
+                this.id = id
+                nickname = nextNickname
+                userId = nextUserId
+                if (userIdChanged) {
+                    val existingPassToken = readXiaomiPassToken(existing.credentials)
+                    val keptDeviceId = readXiaomiDeviceId(existing.credentials) ?: generateXiaomiDeviceId()
+                    credentials = writeXiaomiCredentials(existingPassToken, keptDeviceId, XIAOMI_STATE_UNVERIFIED)
+                }
+            }
+            val result = sql.saveCommand(updated, SaveMode.UPDATE_ONLY).execute(fetcher)
+            if (userIdChanged) {
+                tokenManager.invalidateToken(id)
+                reconcilePush(id)
+            }
+            return result.modifiedEntity
+        }
+
+        return update(
+            input.copy(nickname = nextNickname, userId = nextUserId, passToken = nextPassToken).toEntity(id),
+            fetcher,
+        )
     }
 
     /**
@@ -84,11 +128,12 @@ class ProviderAccountService(
             ?: throw IllegalArgumentException("账号不存在，ID: ${account.id}")
         require(existing.provider == CloudProvider.XIAOMI) { "请使用 iCloud 登录接口更新该账号" }
         val incomingDeviceId = readXiaomiDeviceId(account.credentials)
+        val incomingState = readXiaomiAuthState(account.credentials)
         val normalized = if (incomingDeviceId == null) {
             val keptDeviceId = readXiaomiDeviceId(existing.credentials) ?: generateXiaomiDeviceId()
             val passToken = readXiaomiPassToken(account.credentials)
             ProviderAccount(account) {
-                credentials = writeXiaomiCredentials(passToken, keptDeviceId)
+                credentials = writeXiaomiCredentials(passToken, keptDeviceId, incomingState ?: XIAOMI_STATE_UNVERIFIED)
             }
         } else {
             account

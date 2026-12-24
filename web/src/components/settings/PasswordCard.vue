@@ -5,26 +5,37 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Dialog from 'primevue/dialog'
 import SettingSection from '@/components/settings/SettingSection.vue'
+import AuthMethodSwitch from '@/components/settings/AuthMethodSwitch.vue'
 import { useToast } from 'primevue/usetoast'
 import { api } from '@/ApiInstance'
 import { formatErrorMessage } from '@/utils/error'
+import type { AuthSettingsResponse } from '@/__generated/model/static'
 
+const isInsecureContext = typeof window !== 'undefined' && !window.isSecureContext
 const oldPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
 const updatingPassword = ref(false)
 const showPasswordConfirmVisible = ref(false)
-const isInsecureContext = ref(false)
+const authSettings = ref<AuthSettingsResponse | null>(null)
+
 const toast = useToast()
 const { t } = useI18n()
 
-onMounted(() => {
+async function loadAuthSettings() {
   try {
-    isInsecureContext.value = typeof window !== 'undefined' && !window.isSecureContext
-  } catch {
-    isInsecureContext.value = false
+    authSettings.value = await api.authController.getAuthSettings()
+  } catch (e) {
+    toast.add({
+      severity: 'error',
+      summary: t('common.toast.fetchFailed'),
+      detail: formatErrorMessage(e),
+      life: 3000,
+    })
   }
-})
+}
+
+onMounted(loadAuthSettings)
 
 async function onUpdatePassword() {
   if (!oldPassword.value || !newPassword.value || !confirmPassword.value) {
@@ -67,10 +78,6 @@ async function onUpdatePassword() {
   }
 }
 
-function requestUpdatePassword() {
-  showPasswordConfirmVisible.value = true
-}
-
 async function confirmUpdatePassword() {
   showPasswordConfirmVisible.value = false
   await onUpdatePassword()
@@ -82,6 +89,30 @@ async function confirmUpdatePassword() {
     :title="t('nav.sections.password')"
     :description="t('settings.password.description')"
   >
+    <template #actions>
+      <AuthMethodSwitch
+        v-model="authSettings"
+        field="passwordLoginEnabled"
+        :label="t('settings.password.loginSwitchLabel')"
+        :tooltip="t('settings.password.loginSwitchDesc')"
+        :success-detail="t('settings.password.switchUpdated')"
+        :checked="
+          authSettings
+            ? authSettings.passwordForcedByEnv || authSettings.passwordLoginEnabled
+            : false
+        "
+        :disabled="Boolean(authSettings?.passwordForcedByEnv)"
+        :on-reload="loadAuthSettings"
+      />
+    </template>
+
+    <div
+      v-if="authSettings?.passwordForcedByEnv"
+      class="mb-4 rounded-md bg-amber-50 dark:bg-amber-950/35 text-amber-700 dark:text-amber-300 text-xs px-2.5 py-1.5 ring-1 ring-amber-200 dark:ring-amber-900/60"
+    >
+      {{ t('settings.password.forcedByEnvHint') }}
+    </div>
+
     <InputText
       v-model="oldPassword"
       :type="'password'"
@@ -112,7 +143,7 @@ async function confirmUpdatePassword() {
         :label="t('settings.password.updateButton')"
         size="small"
         :loading="updatingPassword"
-        @click="requestUpdatePassword"
+        @click="showPasswordConfirmVisible = true"
       />
     </template>
   </SettingSection>
@@ -136,11 +167,7 @@ async function confirmUpdatePassword() {
           :label="t('common.action.cancel')"
           severity="secondary"
           text
-          @click="
-            () => {
-              showPasswordConfirmVisible = false
-            }
-          "
+          @click="showPasswordConfirmVisible = false"
         />
         <Button
           :label="t('common.action.confirm')"

@@ -19,6 +19,7 @@ export const SETTING_SECTION_GROUPS: Array<{ labelKey: string; items: SettingSec
       { key: 'accounts', labelKey: 'nav.sections.accounts', icon: 'pi pi-user' },
       { key: 'password', labelKey: 'nav.sections.password', icon: 'pi pi-lock' },
       { key: 'passkey', labelKey: 'nav.sections.passkey', icon: 'pi pi-shield' },
+      { key: 'oidc', labelKey: 'nav.sections.oidc', icon: 'pi pi-id-card' },
     ],
   },
   {

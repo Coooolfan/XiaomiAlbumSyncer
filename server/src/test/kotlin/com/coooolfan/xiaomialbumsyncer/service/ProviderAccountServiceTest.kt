@@ -3,10 +3,14 @@ package com.coooolfan.xiaomialbumsyncer.service
 import com.coooolfan.xiaomialbumsyncer.config.ICloudApiProperties
 import com.coooolfan.xiaomialbumsyncer.controller.ProviderAccountController
 import com.coooolfan.xiaomialbumsyncer.controller.ProviderAccountController.Companion.DEFAULT_PROVIDER_ACCOUNT
+import com.coooolfan.xiaomialbumsyncer.exception.BadRequestException
 import com.coooolfan.xiaomialbumsyncer.icloud.ICloudAccountService
 import com.coooolfan.xiaomialbumsyncer.model.CloudProvider
 import com.coooolfan.xiaomialbumsyncer.model.ProviderAccount
+import com.coooolfan.xiaomialbumsyncer.model.dto.XIAOMI_STATE_READY
+import com.coooolfan.xiaomialbumsyncer.model.dto.XIAOMI_STATE_UNVERIFIED
 import com.coooolfan.xiaomialbumsyncer.model.dto.XiaomiAccountInput
+import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiAuthState
 import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiDeviceId
 import com.coooolfan.xiaomialbumsyncer.model.dto.readXiaomiPassToken
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager
@@ -56,9 +60,22 @@ class ProviderAccountServiceTest {
             val created = controller.create(
                 XiaomiAccountInput(nickname = "initial", passToken = "pass-1", userId = "10001")
             )
+            assertEquals(XIAOMI_STATE_UNVERIFIED, created.authState)
             val originalDeviceId = readXiaomiDeviceId(sql.findById(ProviderAccount::class, created.id)!!.credentials)
             assertNotNull(originalDeviceId)
             assertTrue(originalDeviceId!!.startsWith("wb_"))
+
+            // 仅修改昵称时 passToken 留空，保留原有凭据和认证状态，也不重连 MiPush
+            val renamedOnly = controller.update(
+                created.id,
+                XiaomiAccountInput(nickname = "nickname-only", passToken = "", userId = "10001")
+            )
+            assertEquals("nickname-only", renamedOnly.nickname)
+            assertEquals(XIAOMI_STATE_UNVERIFIED, renamedOnly.authState)
+            val afterRenameOnly = sql.findById(ProviderAccount::class, created.id)!!
+            assertEquals("pass-1", readXiaomiPassToken(afterRenameOnly.credentials))
+            assertEquals(originalDeviceId, readXiaomiDeviceId(afterRenameOnly.credentials))
+            assertTrue(reconciled.isEmpty())
 
             controller.update(
                 created.id,
@@ -85,8 +102,22 @@ class ProviderAccountServiceTest {
             assertTrue(readXiaomiDeviceId(afterLegacyUpdate.credentials)?.startsWith("wb_") == true)
 
             val upserted = service.upsertCredentials(userId = "10003", passToken = "qr-pass-1")
+            assertEquals(XIAOMI_STATE_READY, upserted.authState)
             val generatedDeviceId = readXiaomiDeviceId(sql.findById(ProviderAccount::class, upserted.id)!!.credentials)
             assertNotNull(generatedDeviceId)
+
+            // 扫码已认证后仅改昵称，保持 READY 状态
+            val renamedReady = controller.update(
+                upserted.id,
+                XiaomiAccountInput(nickname = "my-xiaomi", passToken = null, userId = "10003")
+            )
+            assertEquals("my-xiaomi", renamedReady.nickname)
+            assertEquals(XIAOMI_STATE_READY, renamedReady.authState)
+            assertEquals(XIAOMI_STATE_READY, readXiaomiAuthState(sql.findById(ProviderAccount::class, upserted.id)!!.credentials))
+
+            assertThrows(BadRequestException::class.java) {
+                controller.create(XiaomiAccountInput(nickname = "no-token", passToken = "", userId = "10004"))
+            }
 
             service.upsertCredentials(userId = "10003", passToken = "qr-pass-2")
             val afterUpsertKeep = sql.findById(ProviderAccount::class, upserted.id)!!

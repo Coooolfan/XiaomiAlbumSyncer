@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -98,21 +99,29 @@ class ApiE2eSuite {
         )
         assertFalse(account.has("credentials"))
         assertFalse(account.has("passToken"))
+        assertEquals("UNVERIFIED", account.path("authState").asText())
         val accountId = account.path("id").asLong()
         val accountList = api.json(api.get("/api/account").expect(200))
         assertFalse(accountList.toString().contains("mock-pass-token"))
         assertFalse(accountList.toString().contains("credentials"))
-        api.put(
-            "/api/account/$accountId",
-            mapOf(
-                "nickname" to "Mock Xiaomi Updated",
-                "passToken" to "mock-pass-token",
-                "userId" to "mock-user",
-            )
-        ).expect(200)
+        val updatedXiaomi = api.json(
+            api.put(
+                "/api/account/$accountId",
+                mapOf(
+                    "nickname" to "Mock Xiaomi Updated",
+                    "userId" to "mock-user",
+                )
+            ).expect(200)
+        )
+        assertEquals("Mock Xiaomi Updated", updatedXiaomi.path("nickname").asText())
 
         val albums = api.json(api.get("/api/album/latest/$accountId").expect(200))
         assertEquals(3, albums.size())
+        val refreshedAccounts = api.json(api.get("/api/account").expect(200))
+        assertEquals(
+            "READY",
+            refreshedAccounts.first { it.path("id").asLong() == accountId }.path("authState").asText(),
+        )
         val cameraAlbumId = findAlbumId(albums, "1")
         val screenshotsAlbumId = findAlbumId(albums, "2")
         val audioAlbumId = findAlbumId(albums, "-1")
@@ -281,11 +290,44 @@ class ApiE2eSuite {
         assertEquals("MFA_REQUIRED", login.path("state").asText())
         val accountId = login.path("accountId").asLong()
         api.post("/api/icloud/$accountId/verify", mapOf("code" to "000000")).expect(400)
+        assertEquals("MFA_REQUIRED", api.json(api.get("/api/icloud/$accountId/status").expect(200)).path("state").asText())
+        // 验证码错误后无需重新输入密码，直接利用已保存凭据重新发送验证码
+        val resent = api.json(
+            api.post(
+                "/api/icloud/login",
+                mapOf(
+                    "appleId" to "mock-apple@example.com",
+                    "password" to "",
+                    "domain" to "com",
+                    "nickname" to "Mock iCloud",
+                    "accountId" to accountId,
+                ),
+            ).expect(200)
+        )
+        assertEquals("MFA_REQUIRED", resent.path("state").asText())
         val verified = api.json(
             api.post("/api/icloud/$accountId/verify", mapOf("code" to "123456")).expect(200)
         )
         assertEquals("READY", verified.path("state").asText())
         assertEquals("com", api.json(api.get("/api/icloud/$accountId/status").expect(200)).path("domain").asText())
+        // 已认证 iCloud 账号无需密码即可仅修改昵称
+        val renamedICloud = api.json(
+            api.post(
+                "/api/icloud/login",
+                mapOf(
+                    "appleId" to "mock-apple@example.com",
+                    "password" to "",
+                    "domain" to "com",
+                    "nickname" to "Mock iCloud Renamed",
+                    "accountId" to accountId,
+                ),
+            ).expect(200)
+        )
+        assertEquals("READY", renamedICloud.path("state").asText())
+        val accountsAfterRename = api.json(api.get("/api/account").expect(200))
+        val icloudRow = accountsAfterRename.first { it.path("id").asLong() == accountId }
+        assertEquals("Mock iCloud Renamed", icloudRow.path("nickname").asText())
+        assertEquals("READY", icloudRow.path("authState").asText())
 
         val albums = api.json(api.get("/api/album/latest/$accountId").expect(200))
         val allPhotosId = findAlbumByName(albums, "所有照片")
@@ -1306,6 +1348,243 @@ class ApiE2eSuite {
         assertTrue(Files.exists(Path.of(recoveredDetail.path("filePath").asText())), "恢复后应产出文件")
         assertTrue(mock.routePrefixCount("/mock/oss/104") >= 1, "恢复后应请求 OSS 签名直链")
         api.delete("/api/crontab/$crontabId").expect(200)
+    }
+
+    @Test
+    fun oidcAuthAndIndependentSwitchWorkflow() {
+        val workDir = Files.createTempDirectory("xiaomi-oidc-e2e-")
+        try {
+            MockXiaomiApiServer.start().use { mock ->
+                val issuerUrl = "${mock.baseUrl}/oidc"
+                ApplicationProcess.start(mock.baseUrl, workDir).use { application ->
+                    try {
+                        executeOidcWorkflow(application.api, mock, issuerUrl)
+                    } catch (e: Throwable) {
+                        throw AssertionError("OIDC E2E 执行失败: ${e.message}\n\n应用日志:\n${application.logs()}", e)
+                    }
+                }
+
+                // 使用应急环境变量重启，验证即使密码登录被关闭也能恢复登录并完成清理
+                ApplicationProcess.start(
+                    mock.baseUrl,
+                    workDir,
+                    extraEnvironment = mapOf("XAS_FORCE_ALLOW_PASSWORD_LOGIN" to "true"),
+                ).use { recovery ->
+                    try {
+                        val api = recovery.api
+                        val methods = api.json(api.get("/api/auth/methods").expect(200))
+                        assertTrue(methods.path("passwordEnabled").asBoolean())
+                        assertTrue(methods.path("passwordForcedByEnv").asBoolean())
+                        assertFalse(methods.path("passkeyEnabled").asBoolean())
+                        assertTrue(methods.path("oidcAvailable").asBoolean())
+
+                        // 应急密码登录放行
+                        api.get("/api/token?password=${api.encode("e2e-password")}").expect(200)
+
+                        // 重新启用密码登录后，允许解绑最后一个 OIDC 账号且自动关闭 OIDC 登录
+                        api.post(
+                            "/api/auth/settings",
+                            mapOf(
+                                "passwordLoginEnabled" to true,
+                                "passkeyLoginEnabled" to true,
+                                "oidcLoginEnabled" to true,
+                            ),
+                        ).expect(200)
+
+                        val bindings = api.json(api.get("/api/oidc/bindings").expect(200))
+                        assertEquals(1, bindings.size())
+                        val lastId = bindings.first().path("id").asLong()
+                        api.delete("/api/oidc/bindings/$lastId").expect(200)
+
+                        val finalSettings = api.json(api.get("/api/auth/settings").expect(200))
+                        assertFalse(finalSettings.path("oidcLoginEnabled").asBoolean())
+                        assertEquals(0, finalSettings.path("oidcBindingCount").asInt())
+                    } catch (e: Throwable) {
+                        throw AssertionError("OIDC 应急恢复 E2E 失败: ${e.message}\n\n应用日志:\n${recovery.logs()}", e)
+                    }
+                }
+
+                mock.assertNoUnexpectedRequests()
+            }
+        } finally {
+            deleteRecursively(workDir)
+        }
+    }
+
+    private fun executeOidcWorkflow(api: ApiClient, mock: MockXiaomiApiServer, issuerUrl: String) {
+        // 1. 初始化并密码登录
+        val preInitMethods = api.json(api.get("/api/auth/methods").expect(200))
+        assertFalse(preInitMethods.path("init").asBoolean())
+
+        api.post("/api/system-config", mapOf("password" to "e2e-password")).expect(200)
+        api.get("/api/token?password=${api.encode("e2e-password")}").expect(200)
+
+        val initialSettings = api.json(api.get("/api/auth/settings").expect(200))
+        assertTrue(initialSettings.path("passwordLoginEnabled").asBoolean())
+        assertTrue(initialSettings.path("passkeyLoginEnabled").asBoolean())
+        assertFalse(initialSettings.path("oidcLoginEnabled").asBoolean())
+
+        // 2. 测试 Discovery 并保存 OIDC 配置
+        val discovery = api.json(
+            api.post("/api/oidc/config/test", mapOf("issuerUrl" to issuerUrl)).expect(200)
+        )
+        assertEquals(issuerUrl, discovery.path("issuer").asText())
+
+        val savedCfg = api.json(
+            api.post(
+                "/api/oidc/config",
+                mapOf(
+                    "displayName" to "Mock IdP",
+                    "issuerUrl" to issuerUrl,
+                    "clientId" to "xas-e2e-client",
+                    "clientSecret" to "xas-e2e-secret",
+                    "scopes" to "openid profile email",
+                    "redirectUri" to "",
+                ),
+            ).expect(200)
+        )
+        assertTrue(savedCfg.path("hasClientSecret").asBoolean())
+        assertFalse(savedCfg.has("clientSecret"))
+
+        // 未绑定前不能开启 OIDC，也不能关闭密码登录
+        api.post(
+            "/api/auth/settings",
+            mapOf("passwordLoginEnabled" to true, "passkeyLoginEnabled" to true, "oidcLoginEnabled" to true),
+        ).expect(400)
+        api.post(
+            "/api/auth/settings",
+            mapOf("passwordLoginEnabled" to false, "passkeyLoginEnabled" to true, "oidcLoginEnabled" to false),
+        ).expect(400)
+
+        // 3. 首次绑定必须验证本地密码
+        mock.setOidcUser(
+            mapOf(
+                "sub" to "mock-oidc-admin",
+                "email" to "admin@example.com",
+                "username" to "mockadmin",
+                "name" to "Mock Admin",
+                "clientSecret" to "xas-e2e-secret",
+            )
+        )
+        api.post("/api/oidc/bind/start", mapOf("password" to null, "name" to "主管理员")).expect(400)
+        api.post("/api/oidc/bind/start", mapOf("password" to "wrong-password", "name" to "主管理员")).expect(401)
+
+        val bindStart1 = api.json(
+            api.post("/api/oidc/bind/start", mapOf("password" to "e2e-password", "name" to "主管理员")).expect(200)
+        )
+        val bindResult1 = completeOidcRedirectFlow(api, bindStart1.path("authorizationUrl").asText())
+        assertEquals("/#/dashboard/setting?section=oidc&oidcBind=success", bindResult1)
+
+        val bindingsAfterFirst = api.json(api.get("/api/oidc/bindings").expect(200))
+        assertEquals(1, bindingsAfterFirst.size())
+        assertEquals("主管理员", bindingsAfterFirst.first().path("name").asText())
+        assertEquals("admin@example.com", bindingsAfterFirst.first().path("email").asText())
+        assertTrue(bindingsAfterFirst.first().path("matchesCurrentIssuer").asBoolean())
+
+        // 4. 第二次绑定无需再次输入密码
+        mock.setOidcUser(
+            mapOf(
+                "sub" to "mock-oidc-backup",
+                "email" to "backup@example.com",
+                "username" to "backup",
+                "name" to "Backup Identity",
+                "clientSecret" to "xas-e2e-secret",
+            )
+        )
+        val bindStart2 = api.json(
+            api.post("/api/oidc/bind/start", mapOf("password" to null, "name" to null)).expect(200)
+        )
+        assertEquals(
+            "/#/dashboard/setting?section=oidc&oidcBind=success",
+            completeOidcRedirectFlow(api, bindStart2.path("authorizationUrl").asText()),
+        )
+
+        val bindingsAfterSecond = api.json(api.get("/api/oidc/bindings").expect(200))
+        assertEquals(2, bindingsAfterSecond.size())
+        val backupId = bindingsAfterSecond.first { it.path("subject").asText() == "mock-oidc-backup" }.path("id").asLong()
+        api.post("/api/oidc/bindings/$backupId/name", mapOf("name" to "备用管理员")).expect(200)
+
+        // 5. 开启 OIDC，关闭密码和 Passkey，测试未绑定拒绝 + 已绑定登录 + 独立开关生效
+        val oidcOnlySettings = api.json(
+            api.post(
+                "/api/auth/settings",
+                mapOf("passwordLoginEnabled" to false, "passkeyLoginEnabled" to false, "oidcLoginEnabled" to true),
+            ).expect(200)
+        )
+        assertFalse(oidcOnlySettings.path("passwordLoginEnabled").asBoolean())
+        assertFalse(oidcOnlySettings.path("passkeyLoginEnabled").asBoolean())
+        assertTrue(oidcOnlySettings.path("oidcLoginEnabled").asBoolean())
+
+        // 即使关闭密码登录，管理态内注册 Passkey 的密码二次校验依然正常工作
+        val passkeyReg = api.json(
+            api.post(
+                "/api/passkey/register/start",
+                mapOf("password" to "e2e-password", "credentialName" to "e2e-pk"),
+            ).expect(200)
+        )
+        assertTrue(passkeyReg.path("challenge").asText().isNotBlank())
+
+        // 登出，验证本地密码和 Passkey 登录入口均被后端拦截
+        api.delete("/api/token").expect(200)
+        api.clearCookies()
+        api.get("/api/system-config/normal").expect(401)
+
+        val publicMethods = api.json(api.get("/api/auth/methods").expect(200))
+        assertFalse(publicMethods.path("passwordEnabled").asBoolean())
+        assertFalse(publicMethods.path("passkeyEnabled").asBoolean())
+        assertTrue(publicMethods.path("oidcAvailable").asBoolean())
+        assertEquals("Mock IdP", publicMethods.path("oidcDisplayName").asText())
+
+        api.get("/api/token?password=${api.encode("e2e-password")}").expect(400)
+        api.post("/api/passkey/authenticate/start").expect(400)
+
+        // 未绑定 OIDC 身份必须被拒绝
+        mock.setOidcUser(
+            mapOf(
+                "sub" to "stranger-sub",
+                "email" to "stranger@example.com",
+                "username" to "stranger",
+                "name" to "Stranger",
+                "clientSecret" to "xas-e2e-secret",
+            )
+        )
+        val strangerStart = api.json(api.post("/api/oidc/login/start").expect(200))
+        val strangerResult = completeOidcRedirectFlow(api, strangerStart.path("authorizationUrl").asText())
+        assertEquals("/#/?oidcError=unbound", strangerResult)
+        api.get("/api/system-config/normal").expect(401)
+
+        // 已绑定身份正常登录
+        mock.setOidcUser(
+            mapOf(
+                "sub" to "mock-oidc-admin",
+                "email" to "admin@example.com",
+                "username" to "mockadmin",
+                "name" to "Mock Admin",
+                "clientSecret" to "xas-e2e-secret",
+            )
+        )
+        val loginStart = api.json(api.post("/api/oidc/login/start").expect(200))
+        val loginResult = completeOidcRedirectFlow(api, loginStart.path("authorizationUrl").asText())
+        assertEquals("/#/dashboard/schedule", loginResult)
+        api.get("/api/system-config/normal").expect(200)
+
+        // 验证防自锁：可以删掉备用绑定，但不能删掉最后一个有效绑定
+        api.delete("/api/oidc/bindings/$backupId").expect(200)
+        val remaining = api.json(api.get("/api/oidc/bindings").expect(200))
+        assertEquals(1, remaining.size())
+        assertTrue(remaining.first().path("lastUsedAt").asLong() > 0L)
+        api.delete("/api/oidc/bindings/${remaining.first().path("id").asLong()}").expect(400)
+    }
+
+    private fun completeOidcRedirectFlow(api: ApiClient, authorizationUrl: String): String {
+        val idpRedirect = api.getAbsolute(authorizationUrl).expect(302)
+        val callbackLocation = idpRedirect.headers.firstValue("Location")
+            .orElseThrow { AssertionError("OIDC IdP 未返回 Location 重定向头") }
+        val callbackUri = URI.create(callbackLocation)
+        val callbackPathWithQuery = callbackUri.rawPath + (callbackUri.rawQuery?.let { "?$it" } ?: "")
+        val appRedirect = api.get(callbackPathWithQuery).expect(302)
+        return appRedirect.headers.firstValue("Location")
+            .orElseThrow { AssertionError("后端 OIDC 回调未返回 Location 重定向头") }
     }
 
     private fun assertCompletedDetailCount(api: ApiClient, historyId: Long, expected: Int) {

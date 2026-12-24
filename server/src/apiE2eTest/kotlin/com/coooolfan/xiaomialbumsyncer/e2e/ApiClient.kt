@@ -36,6 +36,12 @@ class ApiClient(private val baseUrl: String) {
 
     fun get(path: String): Response = request("GET", path)
 
+    fun getAbsolute(url: String): Response = request("GET", url, client = HttpClient.newHttpClient())
+
+    fun clearCookies() {
+        cookieManager.cookieStore.removeAll()
+    }
+
     fun post(path: String, body: Any? = null, headers: Map<String, String> = emptyMap()): Response =
         request("POST", path, body, headers)
 
@@ -64,7 +70,8 @@ class ApiClient(private val baseUrl: String) {
         headers: Map<String, String> = emptyMap(),
         client: HttpClient = httpClient,
     ): Response {
-        val builder = HttpRequest.newBuilder(URI.create(baseUrl + path))
+        val uri = if (path.startsWith("http://") || path.startsWith("https://")) path else baseUrl + path
+        val builder = HttpRequest.newBuilder(URI.create(uri))
             .timeout(Duration.ofSeconds(35))
 
         headers.forEach { (name, value) -> builder.header(name, value) }

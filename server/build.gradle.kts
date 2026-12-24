@@ -175,13 +175,14 @@ val prepareNativeMetadataMerge by tasks.registering(Sync::class) {
     into(nativeAgentMerged)
 }
 
-fun Test.configureApiE2e(target: String, memoryBenchmark: Boolean = false) {
+fun Test.configureApiE2e(target: String, memoryBenchmark: Boolean = false, includeExhaustiveCombinations: Boolean = false) {
     group = "verification"
     testClassesDirs = apiE2eTest.output.classesDirs
     classpath = apiE2eTest.runtimeClasspath
     dependsOn(tasks.named(apiE2eTest.classesTaskName), tasks.named("classes"), buildXasMock)
     useJUnitPlatform {
         if (memoryBenchmark) includeTags("memory-benchmark") else excludeTags("memory-benchmark")
+        if (!includeExhaustiveCombinations) excludeTags("exhaustive-config-combinations")
     }
     maxParallelForks = 1
     outputs.upToDateWhen { false }
@@ -267,7 +268,7 @@ val collectNativeMetadata by tasks.registering(Test::class) {
 
 val apiE2eNative by tasks.registering(Test::class) {
     description = "在 Native Image 可执行文件上执行黑盒 API E2E 测试"
-    configureApiE2e("native")
+    configureApiE2e("native", includeExhaustiveCombinations = true)
     dependsOn(tasks.named("nativeCompile"))
     doFirst {
         val executableName = if (System.getProperty("os.name").startsWith("Windows")) {

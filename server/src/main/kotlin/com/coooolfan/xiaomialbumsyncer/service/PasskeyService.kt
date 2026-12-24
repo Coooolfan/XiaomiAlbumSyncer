@@ -1,6 +1,6 @@
 package com.coooolfan.xiaomialbumsyncer.service
 
-import com.coooolfan.xiaomialbumsyncer.controller.LoginRequest
+import com.coooolfan.xiaomialbumsyncer.exception.BadRequestException
 import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.utils.objectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
@@ -28,7 +28,8 @@ import java.util.*
 @Managed
 class PasskeyService(
     private val sql: KSqlClient,
-    private val systemConfigService: SystemConfigService
+    private val systemConfigService: SystemConfigService,
+    private val authPolicyService: AuthPolicyService,
 ) {
     @Inject($$"${solon.app.webauthn.rpId:localhost}")
     private lateinit var rpId: String
@@ -59,8 +60,8 @@ class PasskeyService(
     // ==================== 注册流程 ====================
 
     fun startRegistration(password: String): PasskeyRegisterStartResponse {
-        // 1. 校验密码
-        systemConfigService.login(LoginRequest(password))
+        // 1. 校验密码（不受密码登录开关影响）
+        systemConfigService.verifyPassword(password)
 
         // 2. 清理过期挑战并生成保存新挑战
         cleanExpiredChallenges()
@@ -149,6 +150,10 @@ class PasskeyService(
     // ==================== 认证流程 ====================
 
     fun startAuthentication(): PasskeyAuthStartResponse {
+        if (!authPolicyService.isPasskeyLoginEnabled()) {
+            throw BadRequestException("Passkey login is disabled")
+        }
+
         // 1. 清理过期挑战
         cleanExpiredChallenges()
 
@@ -173,6 +178,10 @@ class PasskeyService(
     }
 
     fun finishAuthentication(request: PasskeyAuthFinishRequest) {
+        if (!authPolicyService.isPasskeyLoginEnabled()) {
+            throw BadRequestException("Passkey login is disabled")
+        }
+
         // 1. 获取并校验挑战
         val challengeRecord = verifyChallenge(request.sessionId, "authentication")
 
@@ -255,7 +264,10 @@ class PasskeyService(
     }
 
     fun deleteCredential(credentialId: String) {
-        sql.deleteById(PasskeyCredential::class, credentialId)
+        val existing = sql.findById(PasskeyCredential::class, credentialId) ?: return
+        val remaining = (authPolicyService.countPasskeys() - 1L).coerceAtLeast(0L)
+        authPolicyService.assertCanDeletePasskey(remaining)
+        sql.deleteById(PasskeyCredential::class, existing.id)
     }
 
     fun updateCredentialName(credentialId: String, name: String) {
@@ -266,6 +278,7 @@ class PasskeyService(
     }
 
     fun hasPasskeys(): Boolean {
+        if (!authPolicyService.isPasskeyLoginEnabled()) return false
         return sql.executeQuery(PasskeyCredential::class) { selectCount() }[0] > 0
     }
 

@@ -2,9 +2,11 @@ import type {Executor} from './';
 import {
     AlbumsController,
     AssetController,
+    AuthController,
     CrontabController,
     ICloudController,
     McpTokenController,
+    OidcController,
     PasskeyController,
     ProviderAccountController,
     QrLoginController,
@@ -18,11 +20,15 @@ export class Api {
 
     readonly assetController: AssetController
 
+    readonly authController: AuthController
+
     readonly crontabController: CrontabController
 
     readonly icloudController: ICloudController
 
     readonly mcpTokenController: McpTokenController
+
+    readonly oidcController: OidcController
 
     readonly passkeyController: PasskeyController
 
@@ -37,9 +43,11 @@ export class Api {
     constructor(executor: Executor) {
         this.albumsController = new AlbumsController(executor);
         this.assetController = new AssetController(executor);
+        this.authController = new AuthController(executor);
         this.crontabController = new CrontabController(executor);
         this.icloudController = new ICloudController(executor);
         this.mcpTokenController = new McpTokenController(executor);
+        this.oidcController = new OidcController(executor);
         this.passkeyController = new PasskeyController(executor);
         this.providerAccountController = new ProviderAccountController(executor);
         this.qrLoginController = new QrLoginController(executor);

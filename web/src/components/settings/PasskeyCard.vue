@@ -7,21 +7,26 @@ import Dialog from 'primevue/dialog'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import SettingSection from '@/components/settings/SettingSection.vue'
+import AuthMethodSwitch from '@/components/settings/AuthMethodSwitch.vue'
+import RenameDialog from '@/components/settings/RenameDialog.vue'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import { api } from '@/ApiInstance'
 import { isWebAuthnSupported, registerPasskey } from '@/utils/passkey'
 import type { PasskeyCredentialInfo } from '@/utils/passkey'
+import { formatDateTime } from '@/utils/date'
 import { formatErrorMessage } from '@/utils/error'
+import type { AuthSettingsResponse } from '@/__generated/model/static'
 
 const { t, locale } = useI18n()
 const toast = useToast()
 const confirm = useConfirm()
 
+const isInsecureContext = typeof window !== 'undefined' && !window.isSecureContext
 const credentials = ref<PasskeyCredentialInfo[]>([])
 const loading = ref(false)
+const authSettings = ref<AuthSettingsResponse | null>(null)
 const webAuthnSupported = ref(false)
-const isInsecureContext = ref(false)
 
 const showRegisterDialog = ref(false)
 const registerPassword = ref('')
@@ -29,41 +34,40 @@ const registerName = ref('')
 const registering = ref(false)
 
 const showRenameDialog = ref(false)
-const renameCredentialId = ref('')
-const renameName = ref('')
-const renaming = ref(false)
+const renameTarget = ref<{ id: string; name: string } | null>(null)
 
 onMounted(async () => {
   webAuthnSupported.value = isWebAuthnSupported()
-  try {
-    isInsecureContext.value = typeof window !== 'undefined' && !window.isSecureContext
-  } catch {
-    isInsecureContext.value = false
-  }
-  await loadCredentials()
+  await Promise.all([loadCredentials(), loadAuthSettings()])
 })
+
+async function loadAuthSettings() {
+  try {
+    authSettings.value = await api.authController.getAuthSettings()
+  } catch (e) {
+    toast.add({
+      severity: 'error',
+      summary: t('common.toast.fetchFailed'),
+      detail: formatErrorMessage(e),
+      life: 3000,
+    })
+  }
+}
 
 async function loadCredentials() {
   loading.value = true
   try {
     credentials.value = (await api.passkeyController.listCredentials()) as PasskeyCredentialInfo[]
   } catch (e) {
-    const detail = formatErrorMessage(e)
-    toast.add({ severity: 'error', summary: t('common.toast.fetchFailed'), detail, life: 3000 })
+    toast.add({
+      severity: 'error',
+      summary: t('common.toast.fetchFailed'),
+      detail: formatErrorMessage(e),
+      life: 3000,
+    })
   } finally {
     loading.value = false
   }
-}
-
-function formatDate(timestamp: number | null | undefined): string {
-  if (!timestamp) return '-'
-  return new Date(timestamp).toLocaleString(locale.value, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 }
 
 function openRegisterDialog() {
@@ -102,7 +106,7 @@ async function doRegister() {
       life: 2000,
     })
     showRegisterDialog.value = false
-    await loadCredentials()
+    await Promise.all([loadCredentials(), loadAuthSettings()])
   } catch (e) {
     console.error('Register passkey error:', e)
     const msg = formatErrorMessage(e)
@@ -134,47 +138,17 @@ async function doRegister() {
 }
 
 function openRenameDialog(cred: PasskeyCredentialInfo) {
-  renameCredentialId.value = cred.id
-  renameName.value = cred.name
+  renameTarget.value = { id: cred.id, name: cred.name }
   showRenameDialog.value = true
 }
 
-async function doRename() {
-  if (!renameName.value.trim()) {
-    toast.add({
-      severity: 'warn',
-      summary: t('common.toast.warn'),
-      detail: t('tokens.passkey.nameRequired'),
-      life: 2500,
-    })
-    return
-  }
-
-  renaming.value = true
-  try {
-    await api.passkeyController.updateCredentialName({
-      credentialId: renameCredentialId.value,
-      body: { name: renameName.value.trim() },
-    })
-    toast.add({
-      severity: 'success',
-      summary: t('common.toast.success'),
-      detail: t('tokens.passkey.nameUpdated'),
-      life: 2000,
-    })
-    showRenameDialog.value = false
-    await loadCredentials()
-  } catch (e) {
-    const detail = formatErrorMessage(e)
-    toast.add({
-      severity: 'error',
-      summary: t('tokens.passkey.updateFailed'),
-      detail,
-      life: 3000,
-    })
-  } finally {
-    renaming.value = false
-  }
+async function saveRename(name: string) {
+  if (!renameTarget.value) return
+  await api.passkeyController.updateCredentialName({
+    credentialId: renameTarget.value.id,
+    body: { name },
+  })
+  await loadCredentials()
 }
 
 function confirmDelete(cred: PasskeyCredentialInfo) {
@@ -199,13 +173,12 @@ async function doDelete(credentialId: string) {
       detail: t('tokens.passkey.deleted'),
       life: 2000,
     })
-    await loadCredentials()
+    await Promise.all([loadCredentials(), loadAuthSettings()])
   } catch (e) {
-    const detail = formatErrorMessage(e)
     toast.add({
       severity: 'error',
       summary: t('tokens.passkey.deleteFailed'),
-      detail,
+      detail: formatErrorMessage(e),
       life: 3000,
     })
   }
@@ -214,6 +187,17 @@ async function doDelete(credentialId: string) {
 
 <template>
   <SettingSection :title="t('tokens.passkey.title')" :description="t('tokens.passkey.description')">
+    <template #actions>
+      <AuthMethodSwitch
+        v-model="authSettings"
+        field="passkeyLoginEnabled"
+        :label="t('tokens.passkey.loginSwitchLabel')"
+        :tooltip="t('tokens.passkey.loginSwitchDesc')"
+        :success-detail="t('tokens.passkey.switchUpdated')"
+        :on-reload="loadAuthSettings"
+      />
+    </template>
+
     <!-- WebAuthn 不支持警告 -->
     <div
       v-if="!webAuthnSupported"
@@ -252,12 +236,12 @@ async function doDelete(credentialId: string) {
       <Column field="name" :header="t('common.field.name')" class="font-medium" />
       <Column :header="t('tokens.table.createdAt')">
         <template #body="{ data }">
-          {{ formatDate(data.createdAt) }}
+          {{ formatDateTime(data.createdAt, locale) }}
         </template>
       </Column>
       <Column :header="t('tokens.passkey.colLastUsed')">
         <template #body="{ data }">
-          {{ formatDate(data.lastUsedAt) }}
+          {{ formatDateTime(data.lastUsedAt, locale) }}
         </template>
       </Column>
       <Column :header="t('tokens.table.actions')" style="width: 120px">
@@ -362,35 +346,10 @@ async function doDelete(credentialId: string) {
     </template>
   </Dialog>
 
-  <!-- 重命名对话框 -->
-  <Dialog
+  <RenameDialog
     v-model:visible="showRenameDialog"
-    modal
     :header="t('tokens.passkey.renameTitle')"
-    class="w-full sm:w-96"
-  >
-    <div>
-      <label class="text-sm font-medium text-slate-700 dark:text-slate-200 block mb-1">{{
-        t('tokens.passkey.newName')
-      }}</label>
-      <InputText
-        v-model="renameName"
-        :placeholder="t('tokens.passkey.newNamePlaceholder')"
-        class="w-full"
-        @keyup.enter="doRename"
-      />
-    </div>
-
-    <template #footer>
-      <div class="flex items-center justify-end gap-2 w-full">
-        <Button
-          :label="t('common.action.cancel')"
-          severity="secondary"
-          text
-          @click="showRenameDialog = false"
-        />
-        <Button :label="t('common.action.save')" :loading="renaming" @click="doRename" />
-      </div>
-    </template>
-  </Dialog>
+    :initial-name="renameTarget?.name ?? ''"
+    :on-save="saveRename"
+  />
 </template>
