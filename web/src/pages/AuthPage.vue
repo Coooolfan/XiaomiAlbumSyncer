@@ -13,6 +13,7 @@ import { isWebAuthnSupported, authenticateWithPasskey } from '@/utils/passkey'
 import { usePreferencesStore } from '@/stores/preferences'
 import { formatErrorMessage } from '@/utils/error'
 import type { AppLocale } from '@/i18n'
+import type { AuthMethodsResponse } from '@/__generated/model/static'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,13 +26,15 @@ const languageOptions: Array<{ label: string; value: AppLocale }> = [
 ]
 
 const checkingInit = ref(true)
-const isInit = ref(true) // 服务端是否已初始化
-const passwordEnabled = ref(true)
-const passwordForcedByEnv = ref(false)
-const passkeyEnabled = ref(false)
-const passkeyAvailable = ref(false)
-const oidcAvailable = ref(false)
-const oidcDisplayName = ref('OIDC')
+const authMethods = ref<AuthMethodsResponse>({
+  init: true,
+  passwordEnabled: true,
+  passwordForcedByEnv: false,
+  passkeyEnabled: false,
+  passkeyAvailable: false,
+  oidcAvailable: false,
+  oidcDisplayName: 'OIDC',
+})
 
 const password = ref('')
 const confirmPassword = ref('')
@@ -43,15 +46,14 @@ const webAuthnSupported = ref(false)
 const passkeyLoading = ref(false)
 const oidcLoading = ref(false)
 
+const isInit = computed(() => authMethods.value.init)
 const showPasskeyButton = computed(
-  () => isInit.value && webAuthnSupported.value && passkeyAvailable.value,
+  () => isInit.value && webAuthnSupported.value && authMethods.value.passkeyAvailable,
 )
-const showOidcButton = computed(() => isInit.value && oidcAvailable.value)
+const showOidcButton = computed(() => isInit.value && authMethods.value.oidcAvailable)
 const showExternalButtons = computed(() => showPasskeyButton.value || showOidcButton.value)
-const showPasswordForm = computed(() => !isInit.value || passwordEnabled.value)
-const hasAnyAvailableMethod = computed(
-  () => !isInit.value || showPasswordForm.value || showExternalButtons.value,
-)
+const showPasswordForm = computed(() => !isInit.value || authMethods.value.passwordEnabled)
+const hasAnyAvailableMethod = computed(() => showPasswordForm.value || showExternalButtons.value)
 
 const modeTitle = computed(() => (isInit.value ? t('auth.login') : t('auth.initTitle')))
 const submitLabel = computed(() => {
@@ -60,7 +62,15 @@ const submitLabel = computed(() => {
 })
 
 // 是否处于安全上下文
-const isSecureCtx = computed(() => typeof window !== 'undefined' && window.isSecureContext)
+const isSecureCtx = typeof window !== 'undefined' && window.isSecureContext
+
+const OIDC_ERROR_KEYS = {
+  unbound: 'auth.error.oidcUnbound',
+  disabled: 'auth.error.oidcDisabled',
+  invalid_state: 'auth.error.oidcInvalidState',
+  state_expired: 'auth.error.oidcInvalidState',
+  provider_error: 'auth.error.oidcProviderError',
+} as const
 
 function consumeOidcQueryError() {
   const errCode = typeof route.query.oidcError === 'string' ? route.query.oidcError : null
@@ -68,28 +78,12 @@ function consumeOidcQueryError() {
     typeof route.query.oidcErrorDetail === 'string' ? route.query.oidcErrorDetail : null
   if (!errCode) return
 
-  switch (errCode) {
-    case 'unbound':
-      errorMsg.value = t('auth.error.oidcUnbound')
-      break
-    case 'disabled':
-      errorMsg.value = t('auth.error.oidcDisabled')
-      break
-    case 'invalid_state':
-    case 'state_expired':
-      errorMsg.value = t('auth.error.oidcInvalidState')
-      break
-    case 'provider_error':
-      errorMsg.value = errDetail
-        ? `${t('auth.error.oidcProviderError')}: ${errDetail}`
-        : t('auth.error.oidcProviderError')
-      break
-    default:
-      errorMsg.value = errDetail
-        ? `${t('auth.error.oidcFailed')}: ${errDetail}`
-        : t('auth.error.oidcFailed')
-      break
-  }
+  const key =
+    errCode in OIDC_ERROR_KEYS
+      ? OIDC_ERROR_KEYS[errCode as keyof typeof OIDC_ERROR_KEYS]
+      : 'auth.error.oidcFailed'
+  const appendDetail = !(errCode in OIDC_ERROR_KEYS) || errCode === 'provider_error'
+  errorMsg.value = appendDetail && errDetail ? `${t(key)}: ${errDetail}` : t(key)
 
   const nextQuery = { ...route.query }
   delete nextQuery.oidcError
@@ -101,21 +95,13 @@ async function checkAuthMethods() {
   checkingInit.value = true
   try {
     const resp = await api.authController.getAuthMethods()
-    isInit.value = resp.init
-    passwordEnabled.value = resp.passwordEnabled
-    passwordForcedByEnv.value = resp.passwordForcedByEnv
-    passkeyEnabled.value = resp.passkeyEnabled
-    passkeyAvailable.value = resp.passkeyAvailable
-    oidcAvailable.value = resp.oidcAvailable
-    oidcDisplayName.value = resp.oidcDisplayName || 'OIDC'
-
-    if (isInit.value) {
+    authMethods.value = { ...resp, oidcDisplayName: resp.oidcDisplayName || 'OIDC' }
+    if (resp.init) {
       webAuthnSupported.value = isWebAuthnSupported()
     }
   } catch (e) {
     // 后端未准备好或接口异常时，默认为未初始化，允许用户设置密码
-    isInit.value = false
-    passwordEnabled.value = true
+    authMethods.value = { ...authMethods.value, init: false, passwordEnabled: true }
     errorMsg.value = formatErrorMessage(e)
   } finally {
     checkingInit.value = false
@@ -138,11 +124,8 @@ async function handlePasswordSubmit() {
   try {
     if (!isInit.value) {
       await api.systemConfigController.initConfig({ body: { password: password.value } })
-      await api.tokenController.login({ password: password.value })
-    } else {
-      await api.tokenController.login({ password: password.value })
     }
-
+    await api.tokenController.login({ password: password.value })
     router.replace('/dashboard/schedule')
   } catch (e) {
     console.error('Auth error:', e)
@@ -244,7 +227,7 @@ onMounted(async () => {
 
               <Button
                 v-if="showOidcButton"
-                :label="t('auth.oidc.signIn', { provider: oidcDisplayName })"
+                :label="t('auth.oidc.signIn', { provider: authMethods.oidcDisplayName })"
                 icon="pi pi-id-card"
                 :severity="showPasskeyButton ? 'secondary' : undefined"
                 class="w-full !py-3 !text-base !font-semibold"
@@ -264,7 +247,7 @@ onMounted(async () => {
             </div>
 
             <div
-              v-if="isInit && passwordForcedByEnv"
+              v-if="isInit && authMethods.passwordForcedByEnv"
               class="text-sm text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-900/60 rounded-md p-2"
             >
               {{ t('auth.passwordForcedHint') }}
@@ -336,7 +319,7 @@ onMounted(async () => {
 
             <!-- WebAuthn 不支持提示（仅在 Passkey 已启用且存在凭据时提醒） -->
             <div
-              v-if="isInit && passkeyEnabled && passkeyAvailable && !webAuthnSupported"
+              v-if="isInit && authMethods.passkeyAvailable && !webAuthnSupported"
               class="text-sm text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-900/60 rounded-md p-2"
             >
               {{ t('auth.passkey.unsupported') }}

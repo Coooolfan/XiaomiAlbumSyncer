@@ -36,18 +36,7 @@ class ApiClient(private val baseUrl: String) {
 
     fun get(path: String): Response = request("GET", path)
 
-    fun getAbsolute(url: String): Response {
-        val request = HttpRequest.newBuilder(URI.create(url))
-            .timeout(Duration.ofSeconds(35))
-            .GET()
-            .build()
-        val response = HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .connectTimeout(Duration.ofSeconds(2))
-            .build()
-            .send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-        return Response(response.statusCode(), response.body(), response.headers())
-    }
+    fun getAbsolute(url: String): Response = request("GET", url, client = HttpClient.newHttpClient())
 
     fun clearCookies() {
         cookieManager.cookieStore.removeAll()
@@ -81,7 +70,8 @@ class ApiClient(private val baseUrl: String) {
         headers: Map<String, String> = emptyMap(),
         client: HttpClient = httpClient,
     ): Response {
-        val builder = HttpRequest.newBuilder(URI.create(baseUrl + path))
+        val uri = if (path.startsWith("http://") || path.startsWith("https://")) path else baseUrl + path
+        val builder = HttpRequest.newBuilder(URI.create(uri))
             .timeout(Duration.ofSeconds(35))
 
         headers.forEach { (name, value) -> builder.header(name, value) }

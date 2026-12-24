@@ -2,8 +2,10 @@ package com.coooolfan.xiaomialbumsyncer.oidc
 
 import com.coooolfan.xiaomialbumsyncer.exception.BadRequestException
 import com.coooolfan.xiaomialbumsyncer.model.OidcConfig
+import com.coooolfan.xiaomialbumsyncer.utils.client
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import okhttp3.Credentials
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -61,7 +63,7 @@ class OidcClient(
 ) {
     private val log = LoggerFactory.getLogger(OidcClient::class.java)
 
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+    private val httpClient: OkHttpClient = client().newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
@@ -74,64 +76,59 @@ class OidcClient(
         val expiresAt: Long,
     )
 
+    private enum class JwsAlg(
+        val kty: String,
+        val jcaAlg: String,
+        val pss: PSSParameterSpec? = null,
+        val ecCrv: String? = null,
+        val ecStdName: String? = null,
+    ) {
+        RS256("RSA", "SHA256withRSA"),
+        RS384("RSA", "SHA384withRSA"),
+        RS512("RSA", "SHA512withRSA"),
+        PS256("RSA", "RSASSA-PSS", PSSParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, 32, 1)),
+        PS384("RSA", "RSASSA-PSS", PSSParameterSpec("SHA-384", "MGF1", MGF1ParameterSpec.SHA384, 48, 1)),
+        PS512("RSA", "RSASSA-PSS", PSSParameterSpec("SHA-512", "MGF1", MGF1ParameterSpec.SHA512, 64, 1)),
+        ES256("EC", "SHA256withECDSAinP1363Format", ecCrv = "P-256", ecStdName = "secp256r1"),
+        ES384("EC", "SHA384withECDSAinP1363Format", ecCrv = "P-384", ecStdName = "secp384r1"),
+        ES512("EC", "SHA512withECDSAinP1363Format", ecCrv = "P-521", ecStdName = "secp521r1"),
+        EdDSA("OKP", "EdDSA");
+
+        companion object {
+            fun fromHeader(alg: String): JwsAlg? = entries.find { it.name == alg }
+        }
+    }
+
     private val discoveryCache = ConcurrentHashMap<String, CacheEntry<OidcDiscoveryDocument>>()
     private val jwksCache = ConcurrentHashMap<String, CacheEntry<List<JsonNode>>>()
 
-    fun normalizeIssuerUrl(rawIssuerUrl: String): String {
-        val trimmed = rawIssuerUrl.trim().trimEnd('/')
-        return trimmed.removeSuffix(DISCOVERY_SUFFIX).trimEnd('/')
-    }
-
     fun fetchDiscovery(issuerUrl: String, forceRefresh: Boolean = false): OidcDiscoveryDocument {
-        val normalized = normalizeIssuerUrl(issuerUrl)
+        val normalized = OidcConfig.normalizeIssuerUrl(issuerUrl)
         if (normalized.isEmpty()) {
             throw BadRequestException("Issuer URL 不能为空")
         }
-        val parsed = normalized.toHttpUrlOrNull()
-            ?: throw BadRequestException("Issuer URL 格式无效")
-        if (parsed.scheme != "https" && parsed.scheme != "http") {
-            throw BadRequestException("Issuer URL 仅支持 http 或 https 协议")
-        }
+        normalized.toHttpUrlOrNull() ?: throw BadRequestException("Issuer URL 格式无效")
 
-        val now = System.currentTimeMillis()
-        if (!forceRefresh) {
-            val cached = discoveryCache[normalized]
-            if (cached != null && cached.expiresAt > now) {
-                return cached.value
+        return getOrLoad(discoveryCache, normalized, forceRefresh) {
+            val root = getJson("$normalized${OidcConfig.DISCOVERY_SUFFIX}", "获取 OIDC Discovery 文档失败")
+            val authMethods = root.path("token_endpoint_auth_methods_supported")
+                .takeIf { it.isArray }
+                ?.mapNotNull { it.asText(null)?.takeIf(String::isNotBlank) }
+                ?: emptyList()
+
+            val doc = OidcDiscoveryDocument(
+                issuer = root.requiredText("issuer"),
+                authorizationEndpoint = root.requiredText("authorization_endpoint"),
+                tokenEndpoint = root.requiredText("token_endpoint"),
+                jwksUri = root.requiredText("jwks_uri"),
+                userinfoEndpoint = root.optionalText("userinfo_endpoint"),
+                tokenEndpointAuthMethodsSupported = authMethods,
+            )
+            if (OidcConfig.normalizeIssuerUrl(doc.issuer) != normalized) {
+                throw IllegalStateException("OIDC Discovery 返回的 issuer (${doc.issuer}) 与配置的 Issuer URL ($normalized) 不一致")
             }
+            doc
         }
-
-        val discoveryUrl = "$normalized$DISCOVERY_SUFFIX"
-        val request = Request.Builder()
-            .url(discoveryUrl)
-            .header("Accept", "application/json")
-            .get()
-            .build()
-
-        val root = executeJsonRequest(request, "获取 OIDC Discovery 文档失败")
-        val issuer = root.requiredText("issuer")
-        val authorizationEndpoint = root.requiredText("authorization_endpoint")
-        val tokenEndpoint = root.requiredText("token_endpoint")
-        val jwksUri = root.requiredText("jwks_uri")
-        val userinfoEndpoint = root.optionalText("userinfo_endpoint")
-        val authMethods = root.path("token_endpoint_auth_methods_supported")
-            .takeIf { it.isArray }
-            ?.mapNotNull { it.asText(null)?.takeIf(String::isNotBlank) }
-            ?: emptyList()
-
-        val doc = OidcDiscoveryDocument(
-            issuer = issuer,
-            authorizationEndpoint = authorizationEndpoint,
-            tokenEndpoint = tokenEndpoint,
-            jwksUri = jwksUri,
-            userinfoEndpoint = userinfoEndpoint,
-            tokenEndpointAuthMethodsSupported = authMethods,
-        )
-        if (normalizeIssuerUrl(doc.issuer) != normalized) {
-            throw IllegalStateException("OIDC Discovery 返回的 issuer (${doc.issuer}) 与配置的 Issuer URL ($normalized) 不一致")
-        }
-        discoveryCache[normalized] = CacheEntry(doc, now + CACHE_TTL_MS)
-        return doc
     }
 
     fun buildAuthorizationUrl(
@@ -144,17 +141,15 @@ class OidcClient(
     ): String {
         val baseUrl = discovery.authorizationEndpoint.toHttpUrlOrNull()
             ?: throw IllegalStateException("OIDC authorization_endpoint 无效")
-        val scopes = normalizeScopes(config.scopes)
-        val codeChallenge = computeCodeChallengeS256(codeVerifier)
 
         return baseUrl.newBuilder()
             .addQueryParameter("response_type", "code")
             .addQueryParameter("client_id", config.clientId.trim())
             .addQueryParameter("redirect_uri", redirectUri)
-            .addQueryParameter("scope", scopes)
+            .addQueryParameter("scope", normalizeScopes(config.scopes))
             .addQueryParameter("state", state)
             .addQueryParameter("nonce", nonce)
-            .addQueryParameter("code_challenge", codeChallenge)
+            .addQueryParameter("code_challenge", computeCodeChallengeS256(codeVerifier))
             .addQueryParameter("code_challenge_method", "S256")
             .build()
             .toString()
@@ -192,16 +187,13 @@ class OidcClient(
         if (useBasicAuth) {
             val encodedId = URLEncoder.encode(clientId, StandardCharsets.UTF_8)
             val encodedSecret = URLEncoder.encode(clientSecret, StandardCharsets.UTF_8)
-            val basic = Base64.getEncoder()
-                .encodeToString("$encodedId:$encodedSecret".toByteArray(StandardCharsets.UTF_8))
-            requestBuilder.header("Authorization", "Basic $basic")
+            requestBuilder.header("Authorization", Credentials.basic(encodedId, encodedSecret, StandardCharsets.UTF_8))
         }
 
         val root = executeJsonRequest(requestBuilder.build(), "向 OIDC 提供商换取令牌失败")
         val idToken = root.optionalText("id_token")
             ?: throw IllegalStateException("OIDC 令牌响应缺少 id_token")
-        val accessToken = root.optionalText("access_token")
-        return OidcTokenResponse(idToken = idToken, accessToken = accessToken)
+        return OidcTokenResponse(idToken = idToken, accessToken = root.optionalText("access_token"))
     }
 
     fun verifyIdToken(
@@ -222,14 +214,13 @@ class OidcClient(
         val signatureBytes = decodeBase64Url(parts[2])
         val signingInput = "${parts[0]}.${parts[1]}".toByteArray(StandardCharsets.US_ASCII)
 
-        val alg = headerJson.optionalText("alg")
+        val algName = headerJson.optionalText("alg")
             ?: throw IllegalStateException("ID Token 缺少签名算法")
+        val jwsAlg = JwsAlg.fromHeader(algName)
+            ?: throw IllegalStateException("不支持的 ID Token 签名算法: $algName")
         val kid = headerJson.optionalText("kid")
-        if (alg !in SUPPORTED_ALGORITHMS) {
-            throw IllegalStateException("不支持的 ID Token 签名算法: $alg")
-        }
 
-        verifySignature(discovery.jwksUri, alg, kid, signingInput, signatureBytes)
+        verifySignature(discovery.jwksUri, jwsAlg, kid, signingInput, signatureBytes)
 
         val tokenIssuer = payloadJson.optionalText("iss")
             ?: throw IllegalStateException("ID Token 缺少 iss 声明")
@@ -237,8 +228,7 @@ class OidcClient(
             throw IllegalStateException("ID Token 的 iss 与提供商不匹配")
         }
 
-        val clientId = config.clientId.trim()
-        verifyAudience(payloadJson, clientId)
+        verifyAudience(payloadJson, config.clientId.trim())
 
         val nowEpoch = now.epochSecond
         val exp = payloadJson.path("exp").takeIf { it.isNumber }?.asLong()
@@ -252,8 +242,7 @@ class OidcClient(
             throw IllegalStateException("ID Token 尚未生效")
         }
 
-        val nonce = payloadJson.optionalText("nonce")
-        if (nonce != expectedNonce) {
+        if (payloadJson.optionalText("nonce") != expectedNonce) {
             throw IllegalStateException("ID Token 的 nonce 校验失败")
         }
 
@@ -275,7 +264,7 @@ class OidcClient(
         }
 
         return OidcVerifiedIdentity(
-            issuer = normalizeIssuerUrl(discovery.issuer),
+            issuer = OidcConfig.normalizeIssuerUrl(discovery.issuer),
             subject = subject,
             name = name,
             email = email,
@@ -283,15 +272,9 @@ class OidcClient(
         )
     }
 
-    private fun fetchUserInfo(userinfoEndpoint: String, accessToken: String, expectedSub: String): JsonNode? {
-        return try {
-            val request = Request.Builder()
-                .url(userinfoEndpoint)
-                .header("Authorization", "Bearer $accessToken")
-                .header("Accept", "application/json")
-                .get()
-                .build()
-            val root = executeJsonRequest(request, "获取 OIDC UserInfo 失败")
+    private fun fetchUserInfo(userinfoEndpoint: String, accessToken: String, expectedSub: String): JsonNode? =
+        try {
+            val root = getJson(userinfoEndpoint, "获取 OIDC UserInfo 失败", bearerToken = accessToken)
             val userInfoSub = root.optionalText("sub")
             if (userInfoSub != null && userInfoSub != expectedSub) {
                 log.warn("OIDC UserInfo 的 sub 与 ID Token 不一致，已忽略 UserInfo 补充信息")
@@ -303,7 +286,6 @@ class OidcClient(
             log.warn("获取 OIDC UserInfo 失败，继续使用 ID Token 声明: ${e.message}")
             null
         }
-    }
 
     private fun verifyAudience(payload: JsonNode, clientId: String) {
         val audNode = payload.path("aud")
@@ -315,35 +297,29 @@ class OidcClient(
         if (clientId !in audiences) {
             throw IllegalStateException("ID Token 的 aud 不包含当前 Client ID")
         }
-        if (audiences.size > 1) {
-            val azp = payload.optionalText("azp")
-            if (azp != clientId) {
-                throw IllegalStateException("ID Token 包含多个 aud 时 azp 必须匹配当前 Client ID")
-            }
+        if (audiences.size > 1 && payload.optionalText("azp") != clientId) {
+            throw IllegalStateException("ID Token 包含多个 aud 时 azp 必须匹配当前 Client ID")
         }
     }
 
     private fun verifySignature(
         jwksUri: String,
-        alg: String,
+        alg: JwsAlg,
         kid: String?,
         signingInput: ByteArray,
         signatureBytes: ByteArray,
     ) {
-        var keys = fetchJwks(jwksUri, forceRefresh = false)
-        var candidates = selectCandidateKeys(keys, alg, kid)
+        var candidates = selectCandidateKeys(fetchJwks(jwksUri, forceRefresh = false), alg, kid)
         if (candidates.isEmpty()) {
-            keys = fetchJwks(jwksUri, forceRefresh = true)
-            candidates = selectCandidateKeys(keys, alg, kid)
+            candidates = selectCandidateKeys(fetchJwks(jwksUri, forceRefresh = true), alg, kid)
         }
         if (candidates.isEmpty()) {
-            throw IllegalStateException("在 JWKS 中未找到匹配的公钥 (alg=$alg, kid=${kid ?: "<none>"})")
+            throw IllegalStateException("在 JWKS 中未找到匹配的公钥 (alg=${alg.name}, kid=${kid ?: "<none>"})")
         }
 
         val verified = candidates.any { jwk ->
             try {
-                val publicKey = jwkToPublicKey(jwk, alg)
-                verifyWithKey(publicKey, alg, signingInput, signatureBytes)
+                verifyWithKey(jwkToPublicKey(jwk, alg), alg, signingInput, signatureBytes)
             } catch (e: Exception) {
                 log.debug("候选 JWK 验签失败: ${e.message}")
                 false
@@ -354,130 +330,73 @@ class OidcClient(
         }
     }
 
-    private fun fetchJwks(jwksUri: String, forceRefresh: Boolean): List<JsonNode> {
-        val now = System.currentTimeMillis()
-        if (!forceRefresh) {
-            val cached = jwksCache[jwksUri]
-            if (cached != null && cached.expiresAt > now) {
-                return cached.value
+    private fun fetchJwks(jwksUri: String, forceRefresh: Boolean): List<JsonNode> =
+        getOrLoad(jwksCache, jwksUri, forceRefresh) {
+            val keysNode = getJson(jwksUri, "获取 OIDC JWKS 公钥集失败").path("keys")
+            if (!keysNode.isArray) {
+                throw IllegalStateException("JWKS 响应缺少 keys 数组")
             }
+            keysNode.toList()
         }
 
-        val request = Request.Builder()
-            .url(jwksUri)
-            .header("Accept", "application/json")
-            .get()
-            .build()
-        val root = executeJsonRequest(request, "获取 OIDC JWKS 公钥集失败")
-        val keysNode = root.path("keys")
-        if (!keysNode.isArray) {
-            throw IllegalStateException("JWKS 响应缺少 keys 数组")
-        }
-        val keys = keysNode.toList()
-        jwksCache[jwksUri] = CacheEntry(keys, now + CACHE_TTL_MS)
-        return keys
-    }
-
-    private fun selectCandidateKeys(keys: List<JsonNode>, alg: String, kid: String?): List<JsonNode> {
-        val expectedKty = when {
-            alg.startsWith("RS") || alg.startsWith("PS") -> "RSA"
-            alg.startsWith("ES") -> "EC"
-            alg == "EdDSA" -> "OKP"
-            else -> return emptyList()
-        }
-        return keys.filter { key ->
-            val keyKty = key.optionalText("kty")
+    private fun selectCandidateKeys(keys: List<JsonNode>, alg: JwsAlg, kid: String?): List<JsonNode> =
+        keys.filter { key ->
             val keyUse = key.optionalText("use")
             val keyAlg = key.optionalText("alg")
-            val keyId = key.optionalText("kid")
-            keyKty == expectedKty &&
+            key.optionalText("kty") == alg.kty &&
                 (keyUse == null || keyUse == "sig") &&
-                (keyAlg == null || keyAlg == alg) &&
-                (kid == null || keyId == kid)
+                (keyAlg == null || keyAlg == alg.name) &&
+                (kid == null || key.optionalText("kid") == kid)
         }
-    }
 
-    private fun jwkToPublicKey(jwk: JsonNode, alg: String): PublicKey {
-        return when (val kty = jwk.requiredText("kty")) {
-            "RSA" -> {
-                val n = BigInteger(1, decodeBase64Url(jwk.requiredText("n")))
-                val e = BigInteger(1, decodeBase64Url(jwk.requiredText("e")))
-                KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(n, e))
-            }
-
-            "EC" -> {
-                val crv = jwk.requiredText("crv")
-                val expectedCrv = when (alg) {
-                    "ES256" -> "P-256"
-                    "ES384" -> "P-384"
-                    "ES512" -> "P-521"
-                    else -> throw IllegalStateException("不支持的 EC 算法: $alg")
-                }
-                if (crv != expectedCrv) {
-                    throw IllegalStateException("JWK 曲线 $crv 与算法 $alg 不匹配")
-                }
-                val stdName = when (crv) {
-                    "P-256" -> "secp256r1"
-                    "P-384" -> "secp384r1"
-                    "P-521" -> "secp521r1"
-                    else -> throw IllegalStateException("不支持的 EC 曲线: $crv")
-                }
-                val x = BigInteger(1, decodeBase64Url(jwk.requiredText("x")))
-                val y = BigInteger(1, decodeBase64Url(jwk.requiredText("y")))
-                val params = AlgorithmParameters.getInstance("EC").apply {
-                    init(ECGenParameterSpec(stdName))
-                }.getParameterSpec(ECParameterSpec::class.java)
-                KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(ECPoint(x, y), params))
-            }
-
-            "OKP" -> {
-                val crv = jwk.requiredText("crv")
-                if (crv != "Ed25519" && crv != "Ed448") {
-                    throw IllegalStateException("不支持的 OKP 曲线: $crv")
-                }
-                val xBytes = decodeBase64Url(jwk.requiredText("x"))
-                if (xBytes.isEmpty()) {
-                    throw IllegalStateException("OKP 公钥 x 为空")
-                }
-                val copy = xBytes.copyOf()
-                val lastIdx = copy.lastIndex
-                val xOdd = (copy[lastIdx].toInt() and 0x80) != 0
-                copy[lastIdx] = (copy[lastIdx].toInt() and 0x7F).toByte()
-                copy.reverse()
-                val y = BigInteger(1, copy)
-                val spec = EdECPublicKeySpec(NamedParameterSpec(crv), EdECPoint(xOdd, y))
-                KeyFactory.getInstance(crv).generatePublic(spec)
-            }
-
-            else -> throw IllegalStateException("不支持的 JWK 类型: $kty")
+    private fun jwkToPublicKey(jwk: JsonNode, alg: JwsAlg): PublicKey = when (val kty = jwk.requiredText("kty")) {
+        "RSA" -> {
+            val n = BigInteger(1, decodeBase64Url(jwk.requiredText("n")))
+            val e = BigInteger(1, decodeBase64Url(jwk.requiredText("e")))
+            KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(n, e))
         }
+
+        "EC" -> {
+            val crv = jwk.requiredText("crv")
+            val expectedCrv = alg.ecCrv ?: throw IllegalStateException("不支持的 EC 算法: ${alg.name}")
+            if (crv != expectedCrv) {
+                throw IllegalStateException("JWK 曲线 $crv 与算法 ${alg.name} 不匹配")
+            }
+            val x = BigInteger(1, decodeBase64Url(jwk.requiredText("x")))
+            val y = BigInteger(1, decodeBase64Url(jwk.requiredText("y")))
+            val params = AlgorithmParameters.getInstance("EC").apply {
+                init(ECGenParameterSpec(alg.ecStdName!!))
+            }.getParameterSpec(ECParameterSpec::class.java)
+            KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(ECPoint(x, y), params))
+        }
+
+        "OKP" -> {
+            val crv = jwk.requiredText("crv")
+            if (crv != "Ed25519" && crv != "Ed448") {
+                throw IllegalStateException("不支持的 OKP 曲线: $crv")
+            }
+            val copy = decodeBase64Url(jwk.requiredText("x"))
+            if (copy.isEmpty()) {
+                throw IllegalStateException("OKP 公钥 x 为空")
+            }
+            val xOdd = (copy[copy.lastIndex].toInt() and 0x80) != 0
+            copy[copy.lastIndex] = (copy[copy.lastIndex].toInt() and 0x7F).toByte()
+            copy.reverse()
+            val spec = EdECPublicKeySpec(NamedParameterSpec(crv), EdECPoint(xOdd, BigInteger(1, copy)))
+            KeyFactory.getInstance(crv).generatePublic(spec)
+        }
+
+        else -> throw IllegalStateException("不支持的 JWK 类型: $kty")
     }
 
     private fun verifyWithKey(
         publicKey: PublicKey,
-        alg: String,
+        alg: JwsAlg,
         signingInput: ByteArray,
         signatureBytes: ByteArray,
     ): Boolean {
-        val signature = when (alg) {
-            "RS256" -> Signature.getInstance("SHA256withRSA")
-            "RS384" -> Signature.getInstance("SHA384withRSA")
-            "RS512" -> Signature.getInstance("SHA512withRSA")
-            "PS256" -> Signature.getInstance("RSASSA-PSS").apply {
-                setParameter(PSSParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, 32, 1))
-            }
-            "PS384" -> Signature.getInstance("RSASSA-PSS").apply {
-                setParameter(PSSParameterSpec("SHA-384", "MGF1", MGF1ParameterSpec.SHA384, 48, 1))
-            }
-            "PS512" -> Signature.getInstance("RSASSA-PSS").apply {
-                setParameter(PSSParameterSpec("SHA-512", "MGF1", MGF1ParameterSpec.SHA512, 64, 1))
-            }
-            "ES256" -> Signature.getInstance("SHA256withECDSAinP1363Format")
-            "ES384" -> Signature.getInstance("SHA384withECDSAinP1363Format")
-            "ES512" -> Signature.getInstance("SHA512withECDSAinP1363Format")
-            "EdDSA" -> Signature.getInstance("EdDSA")
-            else -> throw IllegalStateException("不支持的签名算法: $alg")
-        }
+        val signature = Signature.getInstance(alg.jcaAlg)
+        alg.pss?.let(signature::setParameter)
         signature.initVerify(publicKey)
         signature.update(signingInput)
         return signature.verify(signatureBytes)
@@ -485,9 +404,28 @@ class OidcClient(
 
     private fun shouldUseClientSecretBasic(discovery: OidcDiscoveryDocument): Boolean {
         val methods = discovery.tokenEndpointAuthMethodsSupported
-        if (methods.isEmpty()) return true
-        if ("client_secret_basic" in methods) return true
-        return "client_secret_post" !in methods
+        return methods.isEmpty() || "client_secret_basic" in methods || "client_secret_post" !in methods
+    }
+
+    private fun <T> getOrLoad(
+        cache: ConcurrentHashMap<String, CacheEntry<T>>,
+        key: String,
+        forceRefresh: Boolean,
+        loader: () -> T,
+    ): T {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh) {
+            cache[key]?.takeIf { it.expiresAt > now }?.let { return it.value }
+        }
+        return loader().also { cache[key] = CacheEntry(it, now + CACHE_TTL_MS) }
+    }
+
+    private fun getJson(url: String, errorPrefix: String, bearerToken: String? = null): JsonNode {
+        val builder = Request.Builder().url(url).header("Accept", "application/json").get()
+        if (bearerToken != null) {
+            builder.header("Authorization", "Bearer $bearerToken")
+        }
+        return executeJsonRequest(builder.build(), errorPrefix)
     }
 
     private fun executeJsonRequest(request: Request, errorPrefix: String): JsonNode {
@@ -509,9 +447,9 @@ class OidcClient(
         if (bodyText.isBlank()) return null
         return try {
             val node = objectMapper.readTree(bodyText)
-            val err = node.optionalText("error")
-            val desc = node.optionalText("error_description")
-            listOfNotNull(err, desc).joinToString(": ").takeIf { it.isNotBlank() }
+            listOfNotNull(node.optionalText("error"), node.optionalText("error_description"))
+                .joinToString(": ")
+                .takeIf { it.isNotBlank() }
         } catch (_: Exception) {
             bodyText.take(200)
         }
@@ -526,16 +464,8 @@ class OidcClient(
     }
 
     companion object {
-        private const val DISCOVERY_SUFFIX = "/.well-known/openid-configuration"
         private const val CACHE_TTL_MS = 10 * 60 * 1000L
         private const val CLOCK_SKEW_SECONDS = 60L
-
-        private val SUPPORTED_ALGORITHMS = setOf(
-            "RS256", "RS384", "RS512",
-            "PS256", "PS384", "PS512",
-            "ES256", "ES384", "ES512",
-            "EdDSA",
-        )
 
         fun normalizeScopes(rawScopes: String?): String {
             val parts = (rawScopes ?: OidcConfig.DEFAULT_SCOPES)
@@ -555,6 +485,6 @@ class OidcClient(
             return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
         }
 
-        fun decodeBase64Url(input: String): ByteArray = Base64.getUrlDecoder().decode(input)
+        private fun decodeBase64Url(input: String): ByteArray = Base64.getUrlDecoder().decode(input)
     }
 }

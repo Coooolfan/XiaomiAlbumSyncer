@@ -12,6 +12,7 @@ import SettingSection from '@/components/settings/SettingSection.vue'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { api } from '@/ApiInstance'
+import { formatDateTime } from '@/utils/date'
 import { formatErrorMessage } from '@/utils/error'
 import type { McpTokenPermission } from '@/__generated/model/enums'
 import type { McpTokenInfo } from '@/__generated/model/static'
@@ -153,16 +154,6 @@ function permissionLabel(permission: McpTokenPermission): string {
     : t('tokens.mcp.permReadOnly')
 }
 
-function formatDate(timestamp: number): string {
-  return new Date(timestamp).toLocaleString(locale.value, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 function errorMessage(error: unknown): string {
   return formatErrorMessage(error, t('tokens.mcp.requestFailed'))
 }
@@ -207,7 +198,7 @@ function errorMessage(error: unknown): string {
         </template>
       </Column>
       <Column :header="t('tokens.table.createdAt')">
-        <template #body="{ data }">{{ formatDate(data.createdAt) }}</template>
+        <template #body="{ data }">{{ formatDateTime(data.createdAt, locale) }}</template>
       </Column>
       <Column :header="t('tokens.table.actions')" style="width: 72px">
         <template #body="{ data }">

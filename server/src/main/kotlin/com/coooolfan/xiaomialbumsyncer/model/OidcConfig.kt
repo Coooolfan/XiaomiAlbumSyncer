@@ -11,12 +11,16 @@ data class OidcConfig(
     val scopes: String = DEFAULT_SCOPES,
     val redirectUri: String = "",
 ) {
-    fun normalizedIssuerUrl(): String = issuerUrl.trim().trimEnd('/')
+    fun normalizedIssuerUrl(): String = normalizeIssuerUrl(issuerUrl)
 
     fun isConfigured(): Boolean = normalizedIssuerUrl().isNotEmpty() && clientId.trim().isNotEmpty()
 
     companion object {
         const val DEFAULT_DISPLAY_NAME = "OIDC"
         const val DEFAULT_SCOPES = "openid profile email"
+        const val DISCOVERY_SUFFIX = "/.well-known/openid-configuration"
+
+        fun normalizeIssuerUrl(rawIssuerUrl: String): String =
+            rawIssuerUrl.trim().trimEnd('/').removeSuffix(DISCOVERY_SUFFIX).trimEnd('/')
     }
 }

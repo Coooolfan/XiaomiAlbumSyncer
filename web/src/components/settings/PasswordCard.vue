@@ -4,69 +4,38 @@ import { useI18n } from 'vue-i18n'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Dialog from 'primevue/dialog'
-import ToggleSwitch from 'primevue/toggleswitch'
 import SettingSection from '@/components/settings/SettingSection.vue'
+import AuthMethodSwitch from '@/components/settings/AuthMethodSwitch.vue'
 import { useToast } from 'primevue/usetoast'
 import { api } from '@/ApiInstance'
 import { formatErrorMessage } from '@/utils/error'
 import type { AuthSettingsResponse } from '@/__generated/model/static'
 
+const isInsecureContext = typeof window !== 'undefined' && !window.isSecureContext
 const oldPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
 const updatingPassword = ref(false)
 const showPasswordConfirmVisible = ref(false)
-const isInsecureContext = ref(false)
-
 const authSettings = ref<AuthSettingsResponse | null>(null)
-const updatingSwitch = ref(false)
 
 const toast = useToast()
 const { t } = useI18n()
-
-onMounted(async () => {
-  try {
-    isInsecureContext.value = typeof window !== 'undefined' && !window.isSecureContext
-  } catch {
-    isInsecureContext.value = false
-  }
-  await loadAuthSettings()
-})
 
 async function loadAuthSettings() {
   try {
     authSettings.value = await api.authController.getAuthSettings()
   } catch (e) {
-    const detail = formatErrorMessage(e)
-    toast.add({ severity: 'error', summary: t('common.toast.fetchFailed'), detail, life: 3000 })
+    toast.add({
+      severity: 'error',
+      summary: t('common.toast.fetchFailed'),
+      detail: formatErrorMessage(e),
+      life: 3000,
+    })
   }
 }
 
-async function onTogglePasswordLogin(enabled: boolean) {
-  if (!authSettings.value || authSettings.value.passwordForcedByEnv || updatingSwitch.value) return
-  updatingSwitch.value = true
-  try {
-    authSettings.value = await api.authController.updateAuthSettings({
-      body: {
-        passwordLoginEnabled: enabled,
-        passkeyLoginEnabled: authSettings.value.passkeyLoginEnabled,
-        oidcLoginEnabled: authSettings.value.oidcLoginEnabled,
-      },
-    })
-    toast.add({
-      severity: 'success',
-      summary: t('common.toast.success'),
-      detail: t('settings.password.switchUpdated'),
-      life: 2000,
-    })
-  } catch (e) {
-    const detail = formatErrorMessage(e)
-    toast.add({ severity: 'error', summary: t('common.toast.error'), detail, life: 3500 })
-    await loadAuthSettings()
-  } finally {
-    updatingSwitch.value = false
-  }
-}
+onMounted(loadAuthSettings)
 
 async function onUpdatePassword() {
   if (!oldPassword.value || !newPassword.value || !confirmPassword.value) {
@@ -109,10 +78,6 @@ async function onUpdatePassword() {
   }
 }
 
-function requestUpdatePassword() {
-  showPasswordConfirmVisible.value = true
-}
-
 async function confirmUpdatePassword() {
   showPasswordConfirmVisible.value = false
   await onUpdatePassword()
@@ -125,18 +90,20 @@ async function confirmUpdatePassword() {
     :description="t('settings.password.description')"
   >
     <template #actions>
-      <span
-        v-if="authSettings"
-        v-tooltip.bottom="t('settings.password.loginSwitchDesc')"
-        class="flex h-7 items-center"
-      >
-        <ToggleSwitch
-          :aria-label="t('settings.password.loginSwitchLabel')"
-          :modelValue="authSettings.passwordForcedByEnv || authSettings.passwordLoginEnabled"
-          :disabled="authSettings.passwordForcedByEnv || updatingSwitch"
-          @update:modelValue="onTogglePasswordLogin"
-        />
-      </span>
+      <AuthMethodSwitch
+        v-model="authSettings"
+        field="passwordLoginEnabled"
+        :label="t('settings.password.loginSwitchLabel')"
+        :tooltip="t('settings.password.loginSwitchDesc')"
+        :success-detail="t('settings.password.switchUpdated')"
+        :checked="
+          authSettings
+            ? authSettings.passwordForcedByEnv || authSettings.passwordLoginEnabled
+            : false
+        "
+        :disabled="Boolean(authSettings?.passwordForcedByEnv)"
+        :on-reload="loadAuthSettings"
+      />
     </template>
 
     <div
@@ -176,7 +143,7 @@ async function confirmUpdatePassword() {
         :label="t('settings.password.updateButton')"
         size="small"
         :loading="updatingPassword"
-        @click="requestUpdatePassword"
+        @click="showPasswordConfirmVisible = true"
       />
     </template>
   </SettingSection>

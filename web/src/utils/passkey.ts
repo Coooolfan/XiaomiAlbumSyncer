@@ -16,15 +16,6 @@ export function isWebAuthnSupported(): boolean {
   return browserSupportsWebAuthn()
 }
 
-export async function hasAvailablePasskeys(): Promise<boolean> {
-  try {
-    const resp = await api.passkeyController.hasPasskeys()
-    return resp.available
-  } catch {
-    return false
-  }
-}
-
 // 注册新的 Passkey
 export async function registerPasskey(
   password: string,

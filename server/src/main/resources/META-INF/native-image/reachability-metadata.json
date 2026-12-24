@@ -6551,6 +6551,12 @@
       "type": "com.coooolfan.xiaomialbumsyncer.oidc.OidcClient$Companion"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.oidc.OidcClient$JwsAlg"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.oidc.OidcClient$JwsAlg$Companion"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.oidc.OidcDiscoveryDocument"
     },
     {
@@ -7236,10 +7242,6 @@
           "parameterTypes": []
         },
         {
-          "name": "getOidcEnabled",
-          "parameterTypes": []
-        },
-        {
           "name": "getPasskeyAvailable",
           "parameterTypes": []
         },
@@ -7285,10 +7287,6 @@
           "parameterTypes": []
         },
         {
-          "name": "getPasskeyCount",
-          "parameterTypes": []
-        },
-        {
           "name": "getPasskeyLoginEnabled",
           "parameterTypes": []
         },
@@ -7298,10 +7296,6 @@
         },
         {
           "name": "getPasswordLoginEnabled",
-          "parameterTypes": []
-        },
-        {
-          "name": "getTotalOidcBindingCount",
           "parameterTypes": []
         }
       ]
@@ -7799,19 +7793,11 @@
           "parameterTypes": []
         },
         {
-          "name": "getOidcLoginEnabled",
-          "parameterTypes": []
-        },
-        {
           "name": "getRedirectUri",
           "parameterTypes": []
         },
         {
           "name": "getScopes",
-          "parameterTypes": []
-        },
-        {
-          "name": "getSuggestedRedirectUri",
           "parameterTypes": []
         }
       ]
@@ -7831,23 +7817,7 @@
       "type": "com.coooolfan.xiaomialbumsyncer.service.OidcDiscoveryTestResponse",
       "methods": [
         {
-          "name": "getAuthorizationEndpoint",
-          "parameterTypes": []
-        },
-        {
           "name": "getIssuer",
-          "parameterTypes": []
-        },
-        {
-          "name": "getJwksUri",
-          "parameterTypes": []
-        },
-        {
-          "name": "getTokenEndpoint",
-          "parameterTypes": []
-        },
-        {
-          "name": "getUserinfoEndpoint",
           "parameterTypes": []
         }
       ]

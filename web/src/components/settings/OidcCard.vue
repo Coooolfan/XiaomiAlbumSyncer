@@ -7,12 +7,14 @@ import InputText from 'primevue/inputtext'
 import Dialog from 'primevue/dialog'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
-import ToggleSwitch from 'primevue/toggleswitch'
 import Tag from 'primevue/tag'
 import SettingSection from '@/components/settings/SettingSection.vue'
+import AuthMethodSwitch from '@/components/settings/AuthMethodSwitch.vue'
+import RenameDialog from '@/components/settings/RenameDialog.vue'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import { api } from '@/ApiInstance'
+import { formatDateTime } from '@/utils/date'
 import { formatErrorMessage } from '@/utils/error'
 import type {
   AuthSettingsResponse,
@@ -26,11 +28,12 @@ const { t, locale } = useI18n()
 const toast = useToast()
 const confirm = useConfirm()
 
+const isInsecureContext = typeof window !== 'undefined' && !window.isSecureContext
+const defaultCallbackUrl = `${window.location.origin}/api/oidc/callback`
+
 const loading = ref(false)
 const savingConfig = ref(false)
 const testingDiscovery = ref(false)
-const updatingSwitch = ref(false)
-const isInsecureContext = ref(false)
 
 const authSettings = ref<AuthSettingsResponse | null>(null)
 const configView = ref<OidcConfigView | null>(null)
@@ -53,27 +56,18 @@ const bindingInProgress = ref(false)
 
 // 重命名弹窗
 const showRenameDialog = ref(false)
-const renameBindingId = ref<number | null>(null)
-const renameName = ref('')
-const renaming = ref(false)
+const renameTarget = ref<{ id: number; name: string } | null>(null)
 
 const isFirstBinding = computed(() => bindings.value.length === 0)
-
-const defaultCallbackUrl = computed(() => {
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return `${window.location.origin}/api/oidc/callback`
-  }
-  return configView.value?.suggestedRedirectUri ?? ''
-})
 
 const redirectUri = computed(() => {
   const saved = configView.value?.redirectUri ?? ''
   if (callbackDraft.value === null) return saved
   const draft = callbackDraft.value.trim()
-  return !saved && draft === defaultCallbackUrl.value ? '' : draft
+  return !saved && draft === defaultCallbackUrl ? '' : draft
 })
 
-const effectiveCallbackUrl = computed(() => redirectUri.value || defaultCallbackUrl.value)
+const effectiveCallbackUrl = computed(() => redirectUri.value || defaultCallbackUrl)
 
 async function editCallbackUrl() {
   callbackDraft.value = effectiveCallbackUrl.value
@@ -87,17 +81,6 @@ const canEnableOidc = computed(() => {
 })
 
 const isProviderSaved = computed(() => Boolean(authSettings.value?.oidcConfigured))
-
-function formatDate(timestamp: number | null | undefined): string {
-  if (!timestamp) return '-'
-  return new Date(timestamp).toLocaleString(locale.value, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
 
 function formatIdentity(binding: OidcBindingInfo): string {
   if (binding.email && binding.username && binding.email !== binding.username) {
@@ -129,57 +112,46 @@ async function loadAll() {
     applyConfigView(cfg)
     bindings.value = [...list]
   } catch (e) {
-    const detail = formatErrorMessage(e)
-    toast.add({ severity: 'error', summary: t('common.toast.fetchFailed'), detail, life: 3000 })
+    toast.add({
+      severity: 'error',
+      summary: t('common.toast.fetchFailed'),
+      detail: formatErrorMessage(e),
+      life: 3000,
+    })
   } finally {
     loading.value = false
   }
 }
+
+const BIND_ERROR_KEYS = {
+  session_expired: 'tokens.oidc.bindErrorSession',
+  session_mismatch: 'tokens.oidc.bindErrorSession',
+  invalid_state: 'tokens.oidc.bindErrorState',
+  state_expired: 'tokens.oidc.bindErrorState',
+  provider_error: 'tokens.oidc.bindErrorProvider',
+} as const
 
 function consumeBindCallbackFeedback() {
   const status = typeof route.query.oidcBind === 'string' ? route.query.oidcBind : null
   const errCode = typeof route.query.oidcBindError === 'string' ? route.query.oidcBindError : null
   const errDetail =
     typeof route.query.oidcBindErrorDetail === 'string' ? route.query.oidcBindErrorDetail : null
-
   if (!status && !errCode) return
 
-  if (status === 'success') {
+  if (status === 'success' || status === 'updated') {
     toast.add({
-      severity: 'success',
+      severity: status === 'success' ? 'success' : 'info',
       summary: t('common.toast.success'),
-      detail: t('tokens.oidc.bindSuccess'),
-      life: 3000,
-    })
-  } else if (status === 'updated') {
-    toast.add({
-      severity: 'info',
-      summary: t('common.toast.success'),
-      detail: t('tokens.oidc.bindUpdated'),
+      detail: t(status === 'success' ? 'tokens.oidc.bindSuccess' : 'tokens.oidc.bindUpdated'),
       life: 3000,
     })
   } else if (errCode) {
-    let detail: string
-    switch (errCode) {
-      case 'session_expired':
-      case 'session_mismatch':
-        detail = t('tokens.oidc.bindErrorSession')
-        break
-      case 'invalid_state':
-      case 'state_expired':
-        detail = t('tokens.oidc.bindErrorState')
-        break
-      case 'provider_error':
-        detail = errDetail
-          ? `${t('tokens.oidc.bindErrorProvider')}: ${errDetail}`
-          : t('tokens.oidc.bindErrorProvider')
-        break
-      default:
-        detail = errDetail
-          ? `${t('tokens.oidc.bindErrorFailed')}: ${errDetail}`
-          : t('tokens.oidc.bindErrorFailed')
-        break
-    }
+    const key =
+      errCode in BIND_ERROR_KEYS
+        ? BIND_ERROR_KEYS[errCode as keyof typeof BIND_ERROR_KEYS]
+        : 'tokens.oidc.bindErrorFailed'
+    const appendDetail = !(errCode in BIND_ERROR_KEYS) || errCode === 'provider_error'
+    const detail = appendDetail && errDetail ? `${t(key)}: ${errDetail}` : t(key)
     toast.add({ severity: 'error', summary: t('common.toast.error'), detail, life: 4500 })
   }
 
@@ -188,32 +160,6 @@ function consumeBindCallbackFeedback() {
   delete nextQuery.oidcBindError
   delete nextQuery.oidcBindErrorDetail
   router.replace({ query: nextQuery })
-}
-
-async function onToggleOidcLogin(enabled: boolean) {
-  if (!authSettings.value || updatingSwitch.value) return
-  updatingSwitch.value = true
-  try {
-    authSettings.value = await api.authController.updateAuthSettings({
-      body: {
-        passwordLoginEnabled: authSettings.value.passwordLoginEnabled,
-        passkeyLoginEnabled: authSettings.value.passkeyLoginEnabled,
-        oidcLoginEnabled: enabled,
-      },
-    })
-    toast.add({
-      severity: 'success',
-      summary: t('common.toast.success'),
-      detail: t('tokens.oidc.switchUpdated'),
-      life: 2000,
-    })
-  } catch (e) {
-    const detail = formatErrorMessage(e)
-    toast.add({ severity: 'error', summary: t('common.toast.error'), detail, life: 3500 })
-    await loadAll()
-  } finally {
-    updatingSwitch.value = false
-  }
 }
 
 async function onTestDiscovery() {
@@ -238,11 +184,10 @@ async function onTestDiscovery() {
       life: 3500,
     })
   } catch (e) {
-    const detail = formatErrorMessage(e)
     toast.add({
       severity: 'error',
       summary: t('tokens.oidc.testDiscoveryFailed'),
-      detail,
+      detail: formatErrorMessage(e),
       life: 4000,
     })
   } finally {
@@ -253,11 +198,7 @@ async function onTestDiscovery() {
 async function onSaveConfig() {
   savingConfig.value = true
   try {
-    const secretPayload = clearSecretRequested.value
-      ? ''
-      : clientSecret.value.trim()
-        ? clientSecret.value.trim()
-        : undefined
+    const secretPayload = clearSecretRequested.value ? '' : clientSecret.value.trim() || undefined
     const saved = await api.oidcController.updateConfig({
       body: {
         displayName: displayName.value.trim(),
@@ -282,21 +223,15 @@ async function onSaveConfig() {
       life: 2500,
     })
   } catch (e) {
-    const detail = formatErrorMessage(e)
     toast.add({
       severity: 'error',
       summary: t('tokens.oidc.configSaveFailed'),
-      detail,
+      detail: formatErrorMessage(e),
       life: 3500,
     })
   } finally {
     savingConfig.value = false
   }
-}
-
-function requestClearSecret() {
-  clearSecretRequested.value = true
-  clientSecret.value = ''
 }
 
 async function copyCallbackUrl() {
@@ -310,8 +245,12 @@ async function copyCallbackUrl() {
       life: 2000,
     })
   } catch (e) {
-    const detail = formatErrorMessage(e)
-    toast.add({ severity: 'error', summary: t('common.toast.error'), detail, life: 2500 })
+    toast.add({
+      severity: 'error',
+      summary: t('common.toast.error'),
+      detail: formatErrorMessage(e),
+      life: 2500,
+    })
   }
 }
 
@@ -359,48 +298,14 @@ async function doStartBind() {
 }
 
 function openRenameDialog(binding: OidcBindingInfo) {
-  renameBindingId.value = binding.id
-  renameName.value = binding.name
+  renameTarget.value = { id: binding.id, name: binding.name }
   showRenameDialog.value = true
 }
 
-async function doRename() {
-  if (renameBindingId.value === null) return
-  if (!renameName.value.trim()) {
-    toast.add({
-      severity: 'warn',
-      summary: t('common.toast.warn'),
-      detail: t('tokens.passkey.nameRequired'),
-      life: 2500,
-    })
-    return
-  }
-
-  renaming.value = true
-  try {
-    await api.oidcController.renameBinding({
-      bindingId: renameBindingId.value,
-      body: { name: renameName.value.trim() },
-    })
-    toast.add({
-      severity: 'success',
-      summary: t('common.toast.success'),
-      detail: t('tokens.passkey.nameUpdated'),
-      life: 2000,
-    })
-    showRenameDialog.value = false
-    bindings.value = [...(await api.oidcController.listBindings())]
-  } catch (e) {
-    const detail = formatErrorMessage(e)
-    toast.add({
-      severity: 'error',
-      summary: t('tokens.passkey.updateFailed'),
-      detail,
-      life: 3000,
-    })
-  } finally {
-    renaming.value = false
-  }
+async function saveRename(name: string) {
+  if (!renameTarget.value) return
+  await api.oidcController.renameBinding({ bindingId: renameTarget.value.id, body: { name } })
+  bindings.value = [...(await api.oidcController.listBindings())]
 }
 
 function confirmDelete(binding: OidcBindingInfo) {
@@ -427,22 +332,16 @@ async function doDelete(bindingId: number) {
     })
     await loadAll()
   } catch (e) {
-    const detail = formatErrorMessage(e)
     toast.add({
       severity: 'error',
       summary: t('tokens.oidc.deleteFailed'),
-      detail,
+      detail: formatErrorMessage(e),
       life: 3500,
     })
   }
 }
 
 onMounted(async () => {
-  try {
-    isInsecureContext.value = typeof window !== 'undefined' && !window.isSecureContext
-  } catch {
-    isInsecureContext.value = false
-  }
   await loadAll()
   consumeBindCallbackFeedback()
 })
@@ -452,18 +351,15 @@ onMounted(async () => {
   <div class="space-y-6">
     <SettingSection :title="t('tokens.oidc.title')" :description="t('tokens.oidc.description')">
       <template #actions>
-        <span
-          v-if="authSettings"
-          v-tooltip.bottom="t('tokens.oidc.loginSwitchDesc')"
-          class="flex h-7 items-center"
-        >
-          <ToggleSwitch
-            :aria-label="t('tokens.oidc.loginSwitchLabel')"
-            :modelValue="authSettings.oidcLoginEnabled"
-            :disabled="updatingSwitch || (!authSettings.oidcLoginEnabled && !canEnableOidc)"
-            @update:modelValue="onToggleOidcLogin"
-          />
-        </span>
+        <AuthMethodSwitch
+          v-model="authSettings"
+          field="oidcLoginEnabled"
+          :label="t('tokens.oidc.loginSwitchLabel')"
+          :tooltip="t('tokens.oidc.loginSwitchDesc')"
+          :success-detail="t('tokens.oidc.switchUpdated')"
+          :disabled="Boolean(authSettings && !authSettings.oidcLoginEnabled && !canEnableOidc)"
+          :on-reload="loadAll"
+        />
       </template>
 
       <p
@@ -560,7 +456,7 @@ onMounted(async () => {
                 severity="secondary"
                 text
                 size="small"
-                @click="requestClearSecret"
+                @click="((clearSecretRequested = true), (clientSecret = ''))"
               />
             </div>
             <p v-if="clearSecretRequested" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
@@ -683,13 +579,15 @@ onMounted(async () => {
           <Column :header="t('tokens.table.createdAt')">
             <template #body="{ data }">
               <span class="date-label">{{ t('tokens.table.createdAt') }} </span>
-              <span class="text-xs tabular-nums">{{ formatDate(data.createdAt) }}</span>
+              <span class="text-xs tabular-nums">{{ formatDateTime(data.createdAt, locale) }}</span>
             </template>
           </Column>
           <Column :header="t('tokens.passkey.colLastUsed')">
             <template #body="{ data }">
               <span class="date-label">{{ t('tokens.passkey.colLastUsed') }} </span>
-              <span class="text-xs tabular-nums">{{ formatDate(data.lastUsedAt) }}</span>
+              <span class="text-xs tabular-nums">{{
+                formatDateTime(data.lastUsedAt, locale)
+              }}</span>
             </template>
           </Column>
           <Column :header="t('tokens.table.actions')">
@@ -795,37 +693,12 @@ onMounted(async () => {
     </template>
   </Dialog>
 
-  <!-- 重命名对话框 -->
-  <Dialog
+  <RenameDialog
     v-model:visible="showRenameDialog"
-    modal
     :header="t('tokens.oidc.renameTitle')"
-    class="w-full sm:w-96"
-  >
-    <div>
-      <label class="text-sm font-medium text-slate-700 dark:text-slate-200 block mb-1">
-        {{ t('tokens.passkey.newName') }}
-      </label>
-      <InputText
-        v-model="renameName"
-        :placeholder="t('tokens.passkey.newNamePlaceholder')"
-        class="w-full"
-        @keyup.enter="doRename"
-      />
-    </div>
-
-    <template #footer>
-      <div class="flex items-center justify-end gap-2 w-full">
-        <Button
-          :label="t('common.action.cancel')"
-          severity="secondary"
-          text
-          @click="showRenameDialog = false"
-        />
-        <Button :label="t('common.action.save')" :loading="renaming" @click="doRename" />
-      </div>
-    </template>
-  </Dialog>
+    :initial-name="renameTarget?.name ?? ''"
+    :on-save="saveRename"
+  />
 </template>
 
 <style scoped>

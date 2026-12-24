@@ -5,6 +5,4 @@ export interface OidcConfigView {
     readonly hasClientSecret: boolean;
     readonly scopes: string;
     readonly redirectUri: string;
-    readonly oidcLoginEnabled: boolean;
-    readonly suggestedRedirectUri: string;
 }

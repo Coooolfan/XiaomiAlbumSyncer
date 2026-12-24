@@ -6,9 +6,9 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/http"
 	"net/url"
 	"strings"
@@ -17,13 +17,11 @@ import (
 )
 
 type oidcUser struct {
-	Sub              string `json:"sub"`
-	Email            string `json:"email"`
-	Username         string `json:"username"`
-	Name             string `json:"name"`
-	Error            string `json:"error"`
-	ErrorDescription string `json:"errorDescription"`
-	ClientSecret     string `json:"clientSecret"`
+	Sub          string `json:"sub"`
+	Email        string `json:"email"`
+	Username     string `json:"username"`
+	Name         string `json:"name"`
+	ClientSecret string `json:"clientSecret"`
 }
 
 type oidcAuthCode struct {
@@ -36,14 +34,13 @@ type oidcAuthCode struct {
 }
 
 type oidcProvider struct {
-	mu           sync.Mutex
-	base         func(*http.Request) string
-	privateKey   *rsa.PrivateKey
-	kid          string
-	currentUser  oidcUser
-	codes        map[string]oidcAuthCode
-	accessTokens map[string]oidcUser
-	seq          int
+	mu          sync.Mutex
+	base        func(*http.Request) string
+	privateKey  *rsa.PrivateKey
+	kid         string
+	currentUser oidcUser
+	codes       map[string]oidcAuthCode
+	seq         int
 }
 
 func newOidcProvider(base func(*http.Request) string) *oidcProvider {
@@ -70,7 +67,6 @@ func (p *oidcProvider) reset() {
 		Name:     "Mock OIDC Admin",
 	}
 	p.codes = make(map[string]oidcAuthCode)
-	p.accessTokens = make(map[string]oidcUser)
 	p.seq = 0
 }
 
@@ -79,7 +75,6 @@ func (p *oidcProvider) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /oidc/authorize", p.authorize)
 	mux.HandleFunc("POST /oidc/token", p.token)
 	mux.HandleFunc("GET /oidc/jwks", p.jwks)
-	mux.HandleFunc("GET /oidc/userinfo", p.userinfo)
 	mux.HandleFunc("POST /_control/v1/oidc/user", p.setUser)
 }
 
@@ -94,7 +89,6 @@ func (p *oidcProvider) discovery(w http.ResponseWriter, r *http.Request) {
 		"authorization_endpoint":                iss + "/authorize",
 		"token_endpoint":                        iss + "/token",
 		"jwks_uri":                              iss + "/jwks",
-		"userinfo_endpoint":                     iss + "/userinfo",
 		"response_types_supported":              []string{"code"},
 		"subject_types_supported":               []string{"public"},
 		"id_token_signing_alg_values_supported": []string{"RS256"},
@@ -140,31 +134,21 @@ func (p *oidcProvider) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 
 	p.mu.Lock()
-	user := p.currentUser
 	p.seq++
 	code := fmt.Sprintf("mock-code-%d", p.seq)
-	if user.Error == "" {
-		p.codes[code] = oidcAuthCode{
-			ClientID:      clientID,
-			RedirectURI:   redirectURI,
-			Nonce:         nonce,
-			CodeChallenge: challenge,
-			User:          user,
-			ExpiresAt:     time.Now().Add(5 * time.Minute),
-		}
+	p.codes[code] = oidcAuthCode{
+		ClientID:      clientID,
+		RedirectURI:   redirectURI,
+		Nonce:         nonce,
+		CodeChallenge: challenge,
+		User:          p.currentUser,
+		ExpiresAt:     time.Now().Add(5 * time.Minute),
 	}
 	p.mu.Unlock()
 
 	params := target.Query()
 	params.Set("state", state)
-	if user.Error != "" {
-		params.Set("error", user.Error)
-		if user.ErrorDescription != "" {
-			params.Set("error_description", user.ErrorDescription)
-		}
-	} else {
-		params.Set("code", code)
-	}
+	params.Set("code", code)
 	target.RawQuery = params.Encode()
 
 	w.Header().Set("Location", target.String())
@@ -176,7 +160,6 @@ func (p *oidcProvider) token(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_request"})
 		return
 	}
-
 	if r.FormValue("grant_type") != "authorization_code" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unsupported_grant_type"})
 		return
@@ -211,8 +194,7 @@ func (p *oidcProvider) token(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sum := sha256.Sum256([]byte(verifier))
-	expectedChallenge := base64.RawURLEncoding.EncodeToString(sum[:])
-	if expectedChallenge != entry.CodeChallenge {
+	if base64.RawURLEncoding.EncodeToString(sum[:]) != entry.CodeChallenge {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_grant", "error_description": "pkce verification failed"})
 		return
 	}
@@ -242,27 +224,16 @@ func (p *oidcProvider) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	p.mu.Lock()
-	p.seq++
-	accessToken := fmt.Sprintf("mock-access-%d", p.seq)
-	p.accessTokens[accessToken] = entry.User
-	p.mu.Unlock()
-
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token_type":   "Bearer",
 		"expires_in":   300,
-		"access_token": accessToken,
+		"access_token": "mock-access",
 		"id_token":     idToken,
 	})
 }
 
 func (p *oidcProvider) jwks(w http.ResponseWriter, _ *http.Request) {
 	pub := p.privateKey.PublicKey
-	eBuf := make([]byte, 4)
-	binary.BigEndian.PutUint32(eBuf, uint32(pub.E))
-	for len(eBuf) > 1 && eBuf[0] == 0 {
-		eBuf = eBuf[1:]
-	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"keys": []map[string]any{
 			{
@@ -271,37 +242,10 @@ func (p *oidcProvider) jwks(w http.ResponseWriter, _ *http.Request) {
 				"use": "sig",
 				"alg": "RS256",
 				"n":   base64.RawURLEncoding.EncodeToString(pub.N.Bytes()),
-				"e":   base64.RawURLEncoding.EncodeToString(eBuf),
+				"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(pub.E)).Bytes()),
 			},
 		},
 	})
-}
-
-func (p *oidcProvider) userinfo(w http.ResponseWriter, r *http.Request) {
-	auth := r.Header.Get("Authorization")
-	if !strings.HasPrefix(auth, "Bearer ") {
-		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid_token"})
-		return
-	}
-	token := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
-	p.mu.Lock()
-	user, ok := p.accessTokens[token]
-	p.mu.Unlock()
-	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid_token"})
-		return
-	}
-	resp := map[string]any{"sub": user.Sub}
-	if user.Email != "" {
-		resp["email"] = user.Email
-	}
-	if user.Username != "" {
-		resp["preferred_username"] = user.Username
-	}
-	if user.Name != "" {
-		resp["name"] = user.Name
-	}
-	writeJSON(w, http.StatusOK, resp)
 }
 
 func (p *oidcProvider) signRS256(claims map[string]any) (string, error) {
@@ -328,26 +272,18 @@ func (p *oidcProvider) signRS256(claims map[string]any) (string, error) {
 }
 
 func extractClientCredentials(r *http.Request) (string, string, bool) {
-	auth := r.Header.Get("Authorization")
-	if strings.HasPrefix(auth, "Basic ") {
-		raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(auth, "Basic "))
-		if err != nil {
+	if strings.HasPrefix(r.Header.Get("Authorization"), "Basic ") {
+		rawID, rawSecret, ok := r.BasicAuth()
+		if !ok {
 			return "", "", false
 		}
-		parts := strings.SplitN(string(raw), ":", 2)
-		if len(parts) != 2 {
-			return "", "", false
-		}
-		id, err1 := url.QueryUnescape(parts[0])
-		secret, err2 := url.QueryUnescape(parts[1])
+		id, err1 := url.QueryUnescape(rawID)
+		secret, err2 := url.QueryUnescape(rawSecret)
 		if err1 != nil || err2 != nil || id == "" {
 			return "", "", false
 		}
 		return id, secret, true
 	}
 	id := r.FormValue("client_id")
-	if id == "" {
-		return "", "", false
-	}
-	return id, r.FormValue("client_secret"), true
+	return id, r.FormValue("client_secret"), id != ""
 }

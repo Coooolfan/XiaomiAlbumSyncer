@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.HexFormat
 
 @Managed
 class OidcService(
@@ -46,8 +47,7 @@ class OidcService(
     private val secureRandom = SecureRandom()
 
     fun getConfig(): OidcConfigView {
-        val sys = loadSystemConfig()
-        val cfg = sys.oidcConfig
+        val cfg = loadSystemConfig().oidcConfig
         return OidcConfigView(
             displayName = cfg.displayName.ifBlank { OidcConfig.DEFAULT_DISPLAY_NAME },
             issuerUrl = cfg.issuerUrl,
@@ -55,19 +55,16 @@ class OidcService(
             hasClientSecret = cfg.clientSecret.isNotBlank(),
             scopes = cfg.scopes.ifBlank { OidcConfig.DEFAULT_SCOPES },
             redirectUri = cfg.redirectUri,
-            oidcLoginEnabled = sys.oidcLoginEnabled,
-            suggestedRedirectUri = deriveRedirectUriFromContext(),
         )
     }
 
     fun updateConfig(request: OidcConfigUpdateRequest): OidcConfigView {
-        val sys = loadSystemConfig()
-        val existing = sys.oidcConfig
+        val existing = loadSystemConfig().oidcConfig
 
         val normalizedIssuer = if (request.issuerUrl.isBlank()) {
             ""
         } else {
-            val normalized = oidcClient.normalizeIssuerUrl(request.issuerUrl)
+            val normalized = OidcConfig.normalizeIssuerUrl(request.issuerUrl)
             validateHttpUrl(normalized, "Issuer URL")
             normalized
         }
@@ -80,25 +77,20 @@ class OidcService(
             }
         }
 
-        val displayName = request.displayName.trim().ifEmpty { OidcConfig.DEFAULT_DISPLAY_NAME }
-        val clientId = request.clientId.trim()
-        val clientSecret = request.clientSecret?.trim() ?: existing.clientSecret
-        val scopes = if (request.scopes.isBlank()) {
-            OidcConfig.DEFAULT_SCOPES
-        } else {
-            OidcClient.normalizeScopes(request.scopes)
-        }
-
         val nextConfig = OidcConfig(
-            displayName = displayName,
+            displayName = request.displayName.trim().ifEmpty { OidcConfig.DEFAULT_DISPLAY_NAME },
             issuerUrl = normalizedIssuer,
-            clientId = clientId,
-            clientSecret = clientSecret,
-            scopes = scopes,
+            clientId = request.clientId.trim(),
+            clientSecret = request.clientSecret?.trim() ?: existing.clientSecret,
+            scopes = if (request.scopes.isBlank()) OidcConfig.DEFAULT_SCOPES else OidcClient.normalizeScopes(request.scopes),
             redirectUri = redirectUri,
         )
 
-        val shouldDisableOidc = authPolicyService.validateOidcConfigUpdate(nextConfig)
+        val shouldDisableOidc = authPolicyService.validateOidcChange(
+            oidcConfigured = nextConfig.isConfigured(),
+            matchingBindings = authPolicyService.countMatchingOidcBindings(nextConfig),
+            message = "无法修改或清空 OIDC 配置：变更后当前 OIDC 绑定不再匹配且无其他可用登录方式，请先启用密码登录或注册 Passkey",
+        )
 
         sql.executeUpdate(SystemConfig::class) {
             set(table.oidcConfig, nextConfig)
@@ -112,20 +104,8 @@ class OidcService(
     }
 
     fun testDiscovery(request: OidcDiscoveryTestRequest): OidcDiscoveryTestResponse {
-        val doc = try {
-            oidcClient.fetchDiscovery(request.issuerUrl, forceRefresh = true)
-        } catch (e: BadRequestException) {
-            throw e
-        } catch (e: Exception) {
-            throw BadRequestException(e.message ?: "无法连接 OIDC 提供商")
-        }
-        return OidcDiscoveryTestResponse(
-            issuer = doc.issuer,
-            authorizationEndpoint = doc.authorizationEndpoint,
-            tokenEndpoint = doc.tokenEndpoint,
-            jwksUri = doc.jwksUri,
-            userinfoEndpoint = doc.userinfoEndpoint,
-        )
+        val doc = fetchDiscovery(request.issuerUrl, forceRefresh = true, fallbackMessage = "无法连接 OIDC 提供商")
+        return OidcDiscoveryTestResponse(issuer = doc.issuer)
     }
 
     fun listBindings(): List<OidcBindingInfo> {
@@ -166,15 +146,20 @@ class OidcService(
         val existing = sql.findById(OidcBinding::class, bindingId)
             ?: throw BadRequestException("OIDC 绑定记录不存在: $bindingId")
 
-        val currentIssuer = loadSystemConfig().oidcConfig.normalizedIssuerUrl()
-        val matchingCount = authPolicyService.countMatchingOidcBindings(loadSystemConfig().oidcConfig)
+        val oidcConfig = loadSystemConfig().oidcConfig
+        val currentIssuer = oidcConfig.normalizedIssuerUrl()
+        val matchingCount = authPolicyService.countMatchingOidcBindings(oidcConfig)
         val remainingMatching = if (currentIssuer.isNotEmpty() && existing.issuer == currentIssuer) {
             (matchingCount - 1L).coerceAtLeast(0L)
         } else {
             matchingCount
         }
 
-        val shouldDisableOidc = authPolicyService.validateOidcBindingDeletion(remainingMatching)
+        val shouldDisableOidc = authPolicyService.validateOidcChange(
+            oidcConfigured = oidcConfig.isConfigured(),
+            matchingBindings = remainingMatching,
+            message = "无法解绑最后一个 OIDC 账号：解绑后将没有任何可用的登录方式，请先启用密码登录或注册 Passkey",
+        )
         sql.deleteById(OidcBinding::class, bindingId)
 
         if (shouldDisableOidc) {
@@ -206,22 +191,12 @@ class OidcService(
 
         val tokenValue = StpUtil.getTokenValue()
             ?: throw BadRequestException("当前登录会话无效，请重新登录后重试")
-        val redirectUri = resolveRedirectUri(config)
-        val discovery = try {
-            oidcClient.fetchDiscovery(config.issuerUrl)
-        } catch (e: BadRequestException) {
-            throw e
-        } catch (e: Exception) {
-            throw BadRequestException(e.message ?: "无法获取 OIDC 提供商配置")
-        }
-
-        val bindingName = request.name?.trim()?.takeIf { it.isNotEmpty() }
         val authUrl = createStateAndAuthorizationUrl(
             flow = FLOW_BIND,
             config = config,
-            discovery = discovery,
-            redirectUri = redirectUri,
-            bindingName = bindingName,
+            discovery = fetchDiscovery(config.issuerUrl),
+            redirectUri = resolveRedirectUri(config),
+            bindingName = request.name?.trim()?.takeIf { it.isNotEmpty() },
             sessionTokenHash = sha256Hex(tokenValue),
         )
         return OidcAuthorizeResponse(authorizationUrl = authUrl)
@@ -243,20 +218,11 @@ class OidcService(
             throw BadRequestException("当前提供商尚未绑定任何 OIDC 账号")
         }
 
-        val redirectUri = resolveRedirectUri(config)
-        val discovery = try {
-            oidcClient.fetchDiscovery(config.issuerUrl)
-        } catch (e: BadRequestException) {
-            throw e
-        } catch (e: Exception) {
-            throw BadRequestException(e.message ?: "无法获取 OIDC 提供商配置")
-        }
-
         val authUrl = createStateAndAuthorizationUrl(
             flow = FLOW_LOGIN,
             config = config,
-            discovery = discovery,
-            redirectUri = redirectUri,
+            discovery = fetchDiscovery(config.issuerUrl),
+            redirectUri = resolveRedirectUri(config),
             bindingName = null,
             sessionTokenHash = null,
         )
@@ -270,49 +236,47 @@ class OidcService(
         errorDescription: String?,
     ): String {
         if (stateId.isNullOrBlank()) {
-            return loginErrorRedirect("invalid_state")
+            return errorRedirect(false, "invalid_state")
         }
 
         val stateRecord = sql.findById(OidcState::class, stateId)
-            ?: return loginErrorRedirect("invalid_state")
+            ?: return errorRedirect(false, "invalid_state")
 
         // 一次性消费，防止重放攻击
         sql.deleteById(OidcState::class, stateId)
 
         val isBind = stateRecord.flow == FLOW_BIND
         if (stateRecord.expiresAt < System.currentTimeMillis()) {
-            return if (isBind) bindErrorRedirect("state_expired") else loginErrorRedirect("state_expired")
+            return errorRedirect(isBind, "state_expired")
         }
 
         if (!error.isNullOrBlank()) {
             val detail = errorDescription?.takeIf { it.isNotBlank() }?.let { "$error: $it" } ?: error
             log.warn("OIDC 回调收到提供商错误 (flow={}): {}", stateRecord.flow, detail)
-            return if (isBind) bindErrorRedirect("provider_error", detail) else loginErrorRedirect("provider_error", detail)
+            return errorRedirect(isBind, "provider_error", detail)
         }
 
         if (code.isNullOrBlank()) {
-            return if (isBind) bindErrorRedirect("missing_code") else loginErrorRedirect("missing_code")
+            return errorRedirect(isBind, "missing_code")
         }
 
+        val sys = loadSystemConfig()
         if (isBind) {
             if (!StpUtil.isLogin()) {
-                return bindErrorRedirect("session_expired")
+                return errorRedirect(true, "session_expired")
             }
             val currentToken = StpUtil.getTokenValue()
             if (currentToken.isNullOrBlank() || sha256Hex(currentToken) != stateRecord.sessionTokenHash) {
                 log.warn("OIDC 绑定回调会话校验失败")
-                return bindErrorRedirect("session_mismatch")
+                return errorRedirect(true, "session_mismatch")
             }
-        } else {
-            if (!authPolicyService.isOidcLoginEnabled()) {
-                return loginErrorRedirect("disabled")
-            }
+        } else if (!sys.oidcLoginEnabled) {
+            return errorRedirect(false, "disabled")
         }
 
-        val sys = loadSystemConfig()
         val config = sys.oidcConfig
         if (!config.isConfigured()) {
-            return if (isBind) bindErrorRedirect("not_configured") else loginErrorRedirect("not_configured")
+            return errorRedirect(isBind, "not_configured")
         }
 
         val identity = try {
@@ -333,8 +297,7 @@ class OidcService(
             )
         } catch (e: Exception) {
             log.warn("OIDC 回调验证失败 (flow={}): {}", stateRecord.flow, e.message)
-            val reason = e.message ?: "verification_failed"
-            return if (isBind) bindErrorRedirect("verification_failed", reason) else loginErrorRedirect("verification_failed", reason)
+            return errorRedirect(isBind, "verification_failed", e.message ?: "verification_failed")
         }
 
         return if (isBind) {
@@ -382,7 +345,7 @@ class OidcService(
         val binding = findBinding(identity.issuer, identity.subject)
         if (binding == null) {
             log.warn("拒绝未绑定的 OIDC 身份登录: issuer={}, subject={}", identity.issuer, identity.subject)
-            return loginErrorRedirect("unbound")
+            return errorRedirect(false, "unbound")
         }
 
         val now = System.currentTimeMillis()
@@ -401,6 +364,18 @@ class OidcService(
         return "/#/dashboard/schedule"
     }
 
+    private fun fetchDiscovery(
+        issuerUrl: String,
+        forceRefresh: Boolean = false,
+        fallbackMessage: String = "无法获取 OIDC 提供商配置",
+    ): OidcDiscoveryDocument = try {
+        oidcClient.fetchDiscovery(issuerUrl, forceRefresh)
+    } catch (e: BadRequestException) {
+        throw e
+    } catch (e: Exception) {
+        throw BadRequestException(e.message ?: fallbackMessage)
+    }
+
     private fun findBinding(issuer: String, subject: String): OidcBinding? =
         sql.executeQuery(OidcBinding::class) {
             where(table.issuer eq issuer)
@@ -416,12 +391,14 @@ class OidcService(
         bindingName: String?,
         sessionTokenHash: String?,
     ): String {
-        cleanExpiredStates()
+        val now = System.currentTimeMillis()
+        sql.executeDelete(OidcState::class) {
+            where(table.expiresAt lt now)
+        }
 
         val stateId = randomBase64Url(32)
         val nonce = randomBase64Url(32)
         val codeVerifier = randomBase64Url(48)
-        val now = System.currentTimeMillis()
 
         sql.saveCommand(OidcState {
             id = stateId
@@ -445,80 +422,50 @@ class OidcService(
         )
     }
 
-    private fun cleanExpiredStates() {
-        val now = System.currentTimeMillis()
-        sql.executeDelete(OidcState::class) {
-            where(table.expiresAt lt now)
-        }
-    }
-
-    private fun resolveRedirectUri(config: OidcConfig): String {
-        val configured = config.redirectUri.trim()
-        if (configured.isNotEmpty()) return configured
-        return deriveRedirectUriFromContext()
-    }
+    private fun resolveRedirectUri(config: OidcConfig): String =
+        config.redirectUri.trim().ifEmpty { deriveRedirectUriFromContext() }
 
     private fun deriveRedirectUriFromContext(): String {
         val ctx = Context.current() ?: return "http://localhost:8080$CALLBACK_PATH"
-        val forwardedProto = ctx.header("X-Forwarded-Proto")
+        val scheme = ctx.header("X-Forwarded-Proto")
             ?.substringBefore(',')
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-        val scheme = forwardedProto
             ?: ctx.uri()?.scheme
             ?: if (ctx.isSecure) "https" else "http"
-        val forwardedHost = ctx.header("X-Forwarded-Host")
+        val host = ctx.header("X-Forwarded-Host")
             ?.substringBefore(',')
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-        val host = forwardedHost
             ?: ctx.header("Host")?.trim()?.takeIf { it.isNotEmpty() }
             ?: "localhost:8080"
         return "$scheme://$host$CALLBACK_PATH"
     }
 
     private fun validateHttpUrl(value: String, fieldName: String) {
-        val parsed = value.toHttpUrlOrNull()
-            ?: throw BadRequestException("$fieldName 格式无效")
-        if (parsed.scheme != "http" && parsed.scheme != "https") {
-            throw BadRequestException("$fieldName 仅支持 http 或 https 协议")
-        }
+        value.toHttpUrlOrNull() ?: throw BadRequestException("$fieldName 格式无效")
     }
 
     private fun loadSystemConfig(): SystemConfig =
         sql.findOneById(SystemConfig::class, SystemConfigService.CONFIG_ID)
 
-    private fun randomBase64Url(numBytes: Int): String {
-        val bytes = ByteArray(numBytes)
-        secureRandom.nextBytes(bytes)
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-    }
+    private fun randomBase64Url(numBytes: Int): String =
+        ByteArray(numBytes).also(secureRandom::nextBytes)
+            .let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
 
-    private fun sha256Hex(value: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
+    private fun sha256Hex(value: String): String =
+        MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray(StandardCharsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-    }
+            .let(HexFormat.of()::formatHex)
 
-    private fun loginErrorRedirect(code: String, detail: String? = null): String {
-        val encodedCode = urlEncode(code)
-        return if (detail.isNullOrBlank()) {
-            "/#/?oidcError=$encodedCode"
-        } else {
-            "/#/?oidcError=$encodedCode&oidcErrorDetail=${urlEncode(detail.take(200))}"
-        }
+    private fun errorRedirect(isBind: Boolean, code: String, detail: String? = null): String {
+        val base = if (isBind) "/#/dashboard/setting?section=oidc&oidcBindError=" else "/#/?oidcError="
+        val detailKey = if (isBind) "oidcBindErrorDetail" else "oidcErrorDetail"
+        val suffix = detail?.takeIf { it.isNotBlank() }
+            ?.let { "&$detailKey=${URLEncoder.encode(it.take(200), StandardCharsets.UTF_8)}" }
+            .orEmpty()
+        return "$base${URLEncoder.encode(code, StandardCharsets.UTF_8)}$suffix"
     }
-
-    private fun bindErrorRedirect(code: String, detail: String? = null): String {
-        val encodedCode = urlEncode(code)
-        return if (detail.isNullOrBlank()) {
-            "/#/dashboard/setting?section=oidc&oidcBindError=$encodedCode"
-        } else {
-            "/#/dashboard/setting?section=oidc&oidcBindError=$encodedCode&oidcBindErrorDetail=${urlEncode(detail.take(200))}"
-        }
-    }
-
-    private fun urlEncode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8)
 
     companion object {
         const val CALLBACK_PATH = "/api/oidc/callback"
@@ -535,8 +482,6 @@ data class OidcConfigView(
     val hasClientSecret: Boolean,
     val scopes: String,
     val redirectUri: String,
-    val oidcLoginEnabled: Boolean,
-    val suggestedRedirectUri: String,
 )
 
 data class OidcConfigUpdateRequest(
@@ -554,10 +499,6 @@ data class OidcDiscoveryTestRequest(
 
 data class OidcDiscoveryTestResponse(
     val issuer: String,
-    val authorizationEndpoint: String,
-    val tokenEndpoint: String,
-    val jwksUri: String,
-    val userinfoEndpoint: String?,
 )
 
 data class OidcBindingInfo(

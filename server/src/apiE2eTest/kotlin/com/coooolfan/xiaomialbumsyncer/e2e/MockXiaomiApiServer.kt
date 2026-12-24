@@ -99,29 +99,24 @@ class MockXiaomiApiServer private constructor(
         return objectMapper.readTree(response.body())
     }
 
-    fun mutate(body: Any): JsonNode {
-        val request = HttpRequest.newBuilder(URI.create("$baseUrl/_control/v1/mutations"))
-            .timeout(Duration.ofSeconds(5))
-            .header("Content-Type", "application/json; charset=utf-8")
-            .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
-            .build()
-        val response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-        check(response.statusCode() == 200) {
-            "修改 mock 状态失败: ${response.statusCode()} ${response.body()}"
-        }
-        return objectMapper.readTree(response.body())
-    }
+    fun mutate(body: Any): JsonNode =
+        objectMapper.readTree(postControl("/_control/v1/mutations", body, "修改 mock 状态失败"))
 
     fun setOidcUser(body: Map<String, Any?>) {
-        val request = HttpRequest.newBuilder(URI.create("$baseUrl/_control/v1/oidc/user"))
+        postControl("/_control/v1/oidc/user", body, "设置 mock OIDC 用户失败")
+    }
+
+    private fun postControl(path: String, body: Any, errorLabel: String): String {
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl$path"))
             .timeout(Duration.ofSeconds(5))
             .header("Content-Type", "application/json; charset=utf-8")
             .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
             .build()
         val response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
         check(response.statusCode() == 200) {
-            "设置 mock OIDC 用户失败: ${response.statusCode()} ${response.body()}"
+            "$errorLabel: ${response.statusCode()} ${response.body()}"
         }
+        return response.body()
     }
 
     private fun awaitReady(timeout: Duration = Duration.ofSeconds(10)) {

@@ -3,14 +3,13 @@ package com.coooolfan.xiaomialbumsyncer.oidc
 import com.coooolfan.xiaomialbumsyncer.model.OidcConfig
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.sun.net.httpserver.HttpServer
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.math.BigInteger
 import java.net.InetSocketAddress
-import java.net.URI
-import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -65,12 +64,12 @@ class OidcClientTest {
                 nonce = "nonce-123",
                 codeVerifier = "verifier-123",
             )
-            val queryParams = parseQuery(URI.create(authUrl).rawQuery)
-            assertEquals("code", queryParams["response_type"])
-            assertEquals("xas-client", queryParams["client_id"])
-            assertEquals("S256", queryParams["code_challenge_method"])
-            assertEquals(OidcClient.computeCodeChallengeS256("verifier-123"), queryParams["code_challenge"])
-            assertEquals("openid profile email", queryParams["scope"])
+            val parsedAuthUrl = authUrl.toHttpUrl()
+            assertEquals("code", parsedAuthUrl.queryParameter("response_type"))
+            assertEquals("xas-client", parsedAuthUrl.queryParameter("client_id"))
+            assertEquals("S256", parsedAuthUrl.queryParameter("code_challenge_method"))
+            assertEquals(OidcClient.computeCodeChallengeS256("verifier-123"), parsedAuthUrl.queryParameter("code_challenge"))
+            assertEquals("openid profile email", parsedAuthUrl.queryParameter("scope"))
 
             // 2. RS256 验签
             val rsToken = signJwt(
@@ -139,9 +138,11 @@ class OidcClientTest {
             val config = OidcConfig(issuerUrl = issuerUrl, clientId = "xas-client")
 
             // alg=none 必须拒绝
-            val noneToken = unsignedJwt(
-                mapOf("alg" to "none"),
-                baseClaims(discovery.issuer, "xas-client", "n1", "sub-1"),
+            val noneToken = signJwt(
+                header = mapOf("alg" to "none"),
+                payload = baseClaims(discovery.issuer, "xas-client", "n1", "sub-1"),
+                keyPair = null,
+                alg = "none",
             )
             assertThrows(IllegalStateException::class.java) {
                 client.verifyIdToken(discovery, config, noneToken, "n1")
@@ -253,9 +254,9 @@ class OidcClientTest {
                 codeVerifier = "ver-2",
             )
             assertEquals(null, lastAuthHeader.get())
-            val formParams = parseQuery(lastBody.get())
-            assertEquals("cid", formParams["client_id"])
-            assertEquals("ver-2", formParams["code_verifier"])
+            val formUrl = "http://localhost/?${lastBody.get()}".toHttpUrl()
+            assertEquals("cid", formUrl.queryParameter("client_id"))
+            assertEquals("ver-2", formUrl.queryParameter("code_verifier"))
         }
     }
 
@@ -268,40 +269,37 @@ class OidcClientTest {
     ) {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val baseUrl = "http://127.0.0.1:${server.address.port}/oidc"
-        server.createContext("/oidc/.well-known/openid-configuration") { ex ->
-            val body = objectMapper.writeValueAsBytes(
-                mapOf(
-                    "issuer" to baseUrl,
-                    "authorization_endpoint" to "$baseUrl/authorize",
-                    "token_endpoint" to "$baseUrl/token",
-                    "jwks_uri" to "$baseUrl/jwks",
-                    "userinfo_endpoint" to "$baseUrl/userinfo",
-                    "token_endpoint_auth_methods_supported" to authMethods,
-                )
-            )
+        fun respondJson(ex: com.sun.net.httpserver.HttpExchange, body: ByteArray) {
             ex.responseHeaders.add("Content-Type", "application/json")
             ex.sendResponseHeaders(200, body.size.toLong())
             ex.responseBody.use { it.write(body) }
         }
+        server.createContext("/oidc/.well-known/openid-configuration") { ex ->
+            respondJson(
+                ex,
+                objectMapper.writeValueAsBytes(
+                    mapOf(
+                        "issuer" to baseUrl,
+                        "authorization_endpoint" to "$baseUrl/authorize",
+                        "token_endpoint" to "$baseUrl/token",
+                        "jwks_uri" to "$baseUrl/jwks",
+                        "userinfo_endpoint" to "$baseUrl/userinfo",
+                        "token_endpoint_auth_methods_supported" to authMethods,
+                    )
+                ),
+            )
+        }
         server.createContext("/oidc/jwks") { ex ->
-            val body = objectMapper.writeValueAsBytes(mapOf("keys" to jwksSupplier()))
-            ex.responseHeaders.add("Content-Type", "application/json")
-            ex.sendResponseHeaders(200, body.size.toLong())
-            ex.responseBody.use { it.write(body) }
+            respondJson(ex, objectMapper.writeValueAsBytes(mapOf("keys" to jwksSupplier())))
         }
         server.createContext("/oidc/token") { ex ->
             val reqBody = ex.requestBody.readBytes().toString(StandardCharsets.UTF_8)
             val resp = onTokenRequest(ex.requestHeaders.getFirst("Authorization"), reqBody)
                 .toByteArray(StandardCharsets.UTF_8)
-            ex.responseHeaders.add("Content-Type", "application/json")
-            ex.sendResponseHeaders(200, resp.size.toLong())
-            ex.responseBody.use { it.write(resp) }
+            respondJson(ex, resp)
         }
         server.createContext("/oidc/userinfo") { ex ->
-            val resp = userInfoBody.toByteArray(StandardCharsets.UTF_8)
-            ex.responseHeaders.add("Content-Type", "application/json")
-            ex.sendResponseHeaders(200, resp.size.toLong())
-            ex.responseBody.use { it.write(resp) }
+            respondJson(ex, userInfoBody.toByteArray(StandardCharsets.UTF_8))
         }
         server.start()
         try {
@@ -326,9 +324,10 @@ class OidcClientTest {
         "sub" to sub,
     )
 
-    private fun signJwt(header: Map<String, Any>, payload: Map<String, Any>, keyPair: KeyPair, alg: String): String {
+    private fun signJwt(header: Map<String, Any>, payload: Map<String, Any>, keyPair: KeyPair?, alg: String): String {
         val encodedHeader = encodeBase64Url(objectMapper.writeValueAsBytes(header))
         val encodedPayload = encodeBase64Url(objectMapper.writeValueAsBytes(payload))
+        if (keyPair == null) return "$encodedHeader.$encodedPayload."
         val signingInput = "$encodedHeader.$encodedPayload".toByteArray(StandardCharsets.US_ASCII)
         val sig = when (alg) {
             "RS256" -> Signature.getInstance("SHA256withRSA")
@@ -340,12 +339,6 @@ class OidcClientTest {
         sig.update(signingInput)
         val encodedSig = encodeBase64Url(sig.sign())
         return "$encodedHeader.$encodedPayload.$encodedSig"
-    }
-
-    private fun unsignedJwt(header: Map<String, Any>, payload: Map<String, Any>): String {
-        val encodedHeader = encodeBase64Url(objectMapper.writeValueAsBytes(header))
-        val encodedPayload = encodeBase64Url(objectMapper.writeValueAsBytes(payload))
-        return "$encodedHeader.$encodedPayload."
     }
 
     private fun rsaJwk(kid: String, key: RSAPublicKey): Map<String, Any> = mapOf(
@@ -399,12 +392,4 @@ class OidcClientTest {
 
     private fun encodeBase64Url(bytes: ByteArray): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-
-    private fun parseQuery(query: String): Map<String, String> =
-        query.split('&').filter { it.isNotBlank() }.associate { pair ->
-            val idx = pair.indexOf('=')
-            val key = URLDecoder.decode(pair.substring(0, idx), StandardCharsets.UTF_8)
-            val value = URLDecoder.decode(pair.substring(idx + 1), StandardCharsets.UTF_8)
-            key to value
-        }
 }
