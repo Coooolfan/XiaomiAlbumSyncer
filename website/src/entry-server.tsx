@@ -1,4 +1,5 @@
 import { renderToString } from 'react-dom/server'
+import i18n from './i18n'
 import { StaticRouter } from 'react-router-dom'
 import { WebsiteApp } from './app/WebsiteApp'
 import { defaultDocsLocale, getLegacyRedirect, listPrerenderPaths } from './app/routing'
@@ -60,6 +61,8 @@ export function getPrerenderPages(): Array<RedirectPage | DocsIndexPage | Static
 }
 
 export function renderPage(pathname: string): RenderedPage {
+  const seo = getSeoForPath(pathname)
+  void i18n.changeLanguage(seo.lang)
   return {
     appHtml: renderToString(
       <StaticRouter location={pathname}>
@@ -67,6 +70,6 @@ export function renderPage(pathname: string): RenderedPage {
       </StaticRouter>,
     ),
     pathname,
-    seo: getSeoForPath(pathname),
+    seo,
   }
 }

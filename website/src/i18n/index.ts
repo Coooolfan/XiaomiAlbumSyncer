@@ -32,21 +32,12 @@ void i18n.use(initReactI18next).init({
     'zh-CN': { translation: zhCN },
     'en-US': { translation: enUS },
   },
-  lng: detectLocale(),
+  lng: typeof document !== 'undefined' && document.getElementById('root')?.hasChildNodes()
+    ? document.documentElement.lang
+    : detectLocale(),
   fallbackLng: 'zh-CN',
   interpolation: { escapeValue: false },
   returnNull: false,
 })
-
-if (typeof document !== 'undefined') {
-  const applyDocumentMeta = (lng: string) => {
-    document.documentElement.lang = lng
-    document
-      .querySelector('meta[name="description"]')
-      ?.setAttribute('content', i18n.t('meta.description'))
-  }
-  applyDocumentMeta(i18n.language)
-  i18n.on('languageChanged', applyDocumentMeta)
-}
 
 export default i18n

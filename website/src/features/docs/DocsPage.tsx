@@ -333,7 +333,7 @@ export function DocsPage({ locale }: { locale: DocsLocale }) {
   const CurrentDoc = entry.Component
 
   const headerBtnClass =
-    'inline-flex items-center gap-2 rounded px-3 py-2 text-sm font-medium text-neutral-500 transition-colors duration-300 hover:text-black dark:text-neutral-400 dark:hover:text-white'
+    'items-center gap-2 rounded px-3 py-2 text-sm font-medium text-neutral-500 transition-colors duration-300 hover:text-black dark:text-neutral-400 dark:hover:text-white'
 
   return (
     <div className="min-h-screen bg-white text-black transition-colors duration-300 selection:bg-neutral-200 dark:bg-black dark:text-white dark:selection:bg-neutral-800">
@@ -345,7 +345,7 @@ export function DocsPage({ locale }: { locale: DocsLocale }) {
               className="flex items-center gap-2 text-sm font-semibold tracking-tight text-black transition-colors duration-300 dark:text-white"
             >
               <img src="/logo.png" alt="Xiaomi Album Syncer" className="h-5 w-5" />
-              <span className="font-mono">Xiaomi Album Syncer</span>
+              <span className="hidden font-mono sm:inline">Xiaomi Album Syncer</span>
             </Link>
             <div className="hidden h-5 w-px bg-neutral-200 transition-colors duration-300 md:block dark:bg-neutral-800" />
             <span className="hidden text-sm text-neutral-500 transition-colors duration-300 md:block">
@@ -362,16 +362,16 @@ export function DocsPage({ locale }: { locale: DocsLocale }) {
               <Sun className="hidden h-4 w-4 dark:block" />
               <Moon className="h-4 w-4 dark:hidden" />
             </button>
-            <Link to={alternateHref} aria-label={docsLocaleLabels[targetLocale]} className={headerBtnClass}>
+            <Link to={alternateHref} aria-label={docsLocaleLabels[targetLocale]} className={`inline-flex ${headerBtnClass}`}>
               <Languages className="h-4 w-4" />
               <span className="hidden sm:inline">{docsLocaleLabels[targetLocale]}</span>
-              <span className="sm:hidden">{t('docs.languageSwitch')}</span>
+              <span className="sm:hidden">{t('nav.language')}</span>
             </Link>
             <a href={GITHUB_URL} target="_blank" rel="noreferrer" className={`hidden sm:inline-flex ${headerBtnClass}`}>
               <GithubIcon className="h-4 w-4" />
               GitHub
             </a>
-            <button type="button" onClick={openMenu} className={`lg:hidden ${headerBtnClass}`}>
+            <button type="button" onClick={openMenu} className={`inline-flex lg:hidden ${headerBtnClass}`}>
               <List className="h-4 w-4" />
               {t('docs.menu')}
             </button>
@@ -384,9 +384,9 @@ export function DocsPage({ locale }: { locale: DocsLocale }) {
           <DocsNavigation locale={locale} currentSlug={entry?.meta.slug ?? currentSlug} />
         </aside>
 
-        <main className="min-w-0 flex-1 border-l border-neutral-200 pl-8 transition-colors duration-300 dark:border-neutral-800">
+        <main className="min-w-0 flex-1 transition-colors duration-300 lg:border-l lg:border-neutral-200 lg:pl-8 dark:lg:border-neutral-800">
           <div className="px-2 py-2 sm:px-4">
-            <article id="docs-content">
+            <article id="docs-content" className="wrap-anywhere">
               <CurrentDoc components={mdxComponents} />
             </article>
           </div>

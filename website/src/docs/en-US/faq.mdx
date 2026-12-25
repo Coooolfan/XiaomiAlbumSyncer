@@ -19,16 +19,27 @@ Verify the following Apple ID settings:
 2. **Access iCloud Data on the Web**: Must be enabled under your Apple account settings.
 3. Check the region endpoint (select `icloud.com.cn` for mainland China accounts, `icloud.com` for global accounts).
 
-### What if I forgot the admin password?
-The password is stored in the local SQLite database. Clear the `system_config` table to reset:
-```bash
-sqlite3 /path/to/db/xiaomialbumsyncer.db "DELETE FROM system_config;"
-```
-Reloading the page in your browser will display the initial setup screen.
+### Why does OIDC report an unbound account or an invalid redirect URI?
+
+Sign in another way and open **Settings → OIDC**. Check that the identity matches the current provider. Compare the provider's Redirect URI with the callback URL in XAS, including scheme, port, path and trailing slash. See [OIDC single sign-on](/en-US/docs/oidc).
+
+### How do I disable or restore password sign-in?
+
+Keep one working method enabled. Register and enable a [passkey](/en-US/docs/passkey) or bind an identity and enable OIDC first. When `XAS_FORCE_ALLOW_PASSWORD_LOGIN=true` is set, password sign-in stays enabled and its switch is locked.
+
+If you disabled password sign-in, follow the [recovery steps](/en-US/docs/oidc) to restore it temporarily. If you forgot the password, use an enabled passkey or OIDC identity. The override does not change your password.
 
 ---
 
 ## 2. Synchronization & Downloads
+
+### Why is Cloud event trigger missing?
+
+Use XAS 0.22.0 or later, select a Xiaomi Cloud account and **Cursor sync**, then open **Schedule & Storage**. Check that the task is enabled. Shared albums and recordings do not trigger syncs. Keep a schedule as a fallback. See [Quick Start](/en-US/docs/quick-start).
+
+### Why is Full refresh the only option?
+
+Selecting recordings requires the entire task to use a full refresh. Move recordings into a separate task to use [cursor sync](/en-US/docs/quick-start) for photos and videos.
 
 ### How does incremental sync determine already downloaded files?
 XAS records unique source identifiers for each asset in SQLite (remote asset ID and SHA-1 for Xiaomi; remoteKey and checksum for iCloud). With "Skip Existing Files" enabled, matching files on disk will be skipped automatically without re-downloading.

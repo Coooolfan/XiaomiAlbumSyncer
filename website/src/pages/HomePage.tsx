@@ -34,8 +34,8 @@ export default function HomePage() {
       <header className="fixed inset-x-0 top-0 z-10 border-b border-slate-200/80 bg-white/60 backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-900/50">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5">
-            <img src="/logo.png" alt="logo" className="h-[28px] w-[28px] object-contain" />
-            <span className="text-[15px] font-semibold tracking-tight text-slate-800 dark:text-slate-100">
+            <img src="/logo.png" alt="Xiaomi Album Syncer" className="h-[28px] w-[28px] object-contain" />
+            <span className="hidden sm:inline text-[15px] font-semibold tracking-tight text-slate-800 dark:text-slate-100">
               Xiaomi Album Syncer
             </span>
           </Link>
@@ -87,7 +87,7 @@ export default function HomePage() {
         <h1 className="font-mono text-3xl leading-tight font-bold tracking-tight text-balance text-slate-900 sm:text-5xl lg:text-6xl dark:text-white">
           Xiaomi Album Syncer
         </h1>
-        <p className="mt-6 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg dark:text-slate-300">
+        <p className="mt-6 max-w-xl text-balance text-base leading-relaxed text-slate-600 sm:text-lg dark:text-slate-300">
           {t('hero.subtitle')}
         </p>
         <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
@@ -112,7 +112,7 @@ export default function HomePage() {
       <footer className="border-t border-slate-200/80 bg-white/60 backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-900/50">
         <div className="mx-auto flex h-11 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6 text-xs text-slate-500 dark:text-slate-400">
           <p className="font-mono text-xs">{t('footer.license')}</p>
-          <div className="flex items-center gap-4 sm:gap-5 text-xs">
+          <div className="flex shrink-0 items-center gap-4 sm:gap-5 text-xs">
             <a
               href={DOCKER_URL}
               target="_blank"

@@ -1,0 +1,33 @@
+export const meta = {
+  title: 'OIDC 单点登录',
+  description: '配置 OpenID Connect、绑定管理端登录身份并在需要时恢复密码登录。',
+  section: '功能',
+  order: 62,
+  slug: 'oidc',
+}
+
+# OIDC 单点登录
+
+从 0.23.0 起，您可以用已有的 OpenID Connect 身份登录 XAS 控制台。多个身份可绑定到同一个管理员账户，均拥有管理权限。小米云和 iCloud 的访问凭据仍需在[同步账号](/zh-CN/docs/quick-start)中单独配置。
+
+## 配置提供商
+
+保留当前管理员会话，打开「设置 → 账号与安全 → OIDC」。以下示例假设您通过 `https://sync.example.com` 访问控制台。
+
+1. 在身份提供商中创建 OIDC 客户端。将 XAS 显示的回调地址复制到客户端的 Redirect URI，例如 `https://sync.example.com/api/oidc/callback`。若反向代理后的外部地址不同，点击「编辑」修改回调地址，确保两端的协议、域名、端口和路径一致。
+2. 填写显示名称和提供商公布的 Issuer URL，例如 `https://id.example.com`。点击「测试连接」，确认 XAS 能读取提供商的发现文档。
+3. 填写 Client ID 和 Client Secret。公共客户端使用 PKCE，可将密钥留空。Scopes 保留默认的 `openid profile email`，点击「保存配置」。
+
+![OIDC 提供商配置、回调地址与已绑定身份](/screenshots/zh-CN/settings-oidc.avif)
+
+## 绑定并验证登录
+
+1. 点击「绑定 OIDC 账号」。首次绑定时验证本地管理员密码，再到提供商完成授权。
+2. 返回控制台，确认身份显示「匹配当前配置」。需要其他登录身份时，重复绑定步骤。
+3. 打开页面顶部的 OIDC 登录开关。在隐私窗口访问控制台，用刚绑定的身份登录。只有匹配当前提供商的已绑定身份可以登录。
+
+## 管理登录方式
+
+密码、[Passkey](/zh-CN/docs/passkey) 和 OIDC 在各自的设置页独立开关。始终保留至少一种可用方式。切换提供商或解绑最后一个身份前，先验证备用方式。
+
+如果密码登录已关闭且其他方式无法使用，设置环境变量 `XAS_FORCE_ALLOW_PASSWORD_LOGIN=true` 并重启服务。使用 Docker 时，保留原数据库与下载卷，在部署配置中添加该变量并重建容器。使用原管理员密码登录，修复并验证备用方式后移除变量，再次重启或重建容器。该变量不会重置密码。更多排查方法见[常见问题](/zh-CN/docs/faq)。

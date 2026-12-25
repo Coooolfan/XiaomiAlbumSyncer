@@ -1,7 +1,7 @@
 export default {
   meta: {
     description:
-      'Xiaomi Album Syncer - Full / incremental / scheduled download of albums and recordings from Xiaomi Cloud to local storage',
+      'Back up Xiaomi Cloud and iCloud photos to local storage or a NAS with Xiaomi Album Syncer. Schedule full or incremental syncs, react to Xiaomi album changes and archive Xiaomi recordings.',
   },
   nav: {
     docs: 'Docs',
@@ -11,7 +11,7 @@ export default {
   hero: {
     badge: 'Open Source · Self-hosted · GPL-3.0',
     subtitle:
-      'Full / incremental / scheduled sync of your Xiaomi Cloud albums and recordings back to local storage.',
+      'Back up Xiaomi Cloud and iCloud photos to local storage or a NAS. Start a sync automatically when Xiaomi Cloud albums change.',
   },
   footer: {
     license: 'Xiaomi Album Syncer · GPL-3.0 License',

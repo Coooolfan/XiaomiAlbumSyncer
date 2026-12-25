@@ -1,0 +1,33 @@
+export const meta = {
+  title: 'OIDC Single Sign-On',
+  description: 'Configure OpenID Connect, bind administrator identities and restore password access.',
+  section: 'Features',
+  order: 62,
+  slug: 'oidc',
+}
+
+# OIDC Single Sign-On
+
+Since 0.23.0, you can sign in to the XAS console with an OpenID Connect identity. Multiple identities can share the same administrator account. Each has full administrative access. Connect Xiaomi Cloud and iCloud separately under [Sync Accounts](/en-US/docs/quick-start).
+
+## Configure the provider
+
+Keep your administrator session open and go to **Settings → Accounts & Security → OIDC**. This example uses `https://sync.example.com` as the public console address.
+
+1. Create an OIDC client with your identity provider. Copy the callback URL shown in XAS into the client's Redirect URI field, for example `https://sync.example.com/api/oidc/callback`. If a reverse proxy changes the public address, select **Edit** to adjust the callback URL. Match the scheme, host, port and path exactly.
+2. Enter a display name and the provider's Issuer URL, such as `https://id.example.com`. Select **Test connection** to check that XAS can read the discovery document.
+3. Enter the Client ID and Client Secret. Public clients can leave the secret blank to use PKCE. Keep the default scopes of `openid profile email` and save the configuration.
+
+![OIDC provider, callback URL and bound identity](/screenshots/en-US/settings-oidc.avif)
+
+## Bind an identity and test sign-in
+
+1. Select **Bind OIDC account**. For the first binding, verify your local administrator password, then authorize the request at the provider.
+2. Back in XAS, check that the identity matches the current provider. Repeat for any additional identities.
+3. Enable OIDC sign-in at the top of the page. Open the console in a private window and sign in with the identity you just bound. Only bound identities matching the current provider can sign in.
+
+## Manage sign-in methods
+
+Password, [Passkey](/en-US/docs/passkey) and OIDC each have a switch on their settings page. Keep at least one working method enabled. Test a backup method before changing providers or removing the last binding.
+
+If password sign-in is disabled and you lose access, set `XAS_FORCE_ALLOW_PASSWORD_LOGIN=true` and restart the service. For Docker, add the variable to your deployment configuration and recreate the container with the same database and download volumes. Sign in with the existing password, repair and test another method, then remove the variable and restart or recreate the container. The override does not reset the password. See the [FAQ](/en-US/docs/faq) for troubleshooting.

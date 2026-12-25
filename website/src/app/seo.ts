@@ -1,3 +1,5 @@
+import zhCN from '../i18n/locales/zh-CN'
+import enUS from '../i18n/locales/en-US'
 import { getDocEntry, getDocHref, getDocsRootHref, getOtherDocsLocale, type DocsLocale } from '../features/docs/registry'
 import { defaultDocsLocale, getLegacyRedirect, normalizePathname } from './routing'
 
@@ -57,10 +59,7 @@ export function getHomeSeo(locale: DocsLocale = defaultDocsLocale): PageSeoData 
   return {
     alternates: [],
     canonical: toAbsoluteUrl('/'),
-    description:
-      locale === 'zh-CN'
-        ? 'Xiaomi Album Syncer - 全量 / 增量 / 定时下载小米云服务中的相册与录音到本地'
-        : 'Xiaomi Album Syncer - Full / incremental / scheduled download of albums and recordings from Xiaomi Cloud to local storage',
+    description: (locale === 'zh-CN' ? zhCN : enUS).meta.description,
     lang: locale,
     title: 'Xiaomi Album Syncer',
   }

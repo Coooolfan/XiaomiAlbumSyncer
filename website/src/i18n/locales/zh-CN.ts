@@ -1,6 +1,6 @@
 export default {
   meta: {
-    description: 'Xiaomi Album Syncer - 全量 / 增量 / 定时下载小米云服务中的相册与录音到本地',
+    description: 'Xiaomi Album Syncer 将小米云与 iCloud 相册备份到本地或 NAS，支持全量、增量、定时同步、小米云相册事件触发和录音备份。',
   },
   nav: {
     docs: '文档',
@@ -9,7 +9,7 @@ export default {
   },
   hero: {
     badge: '开源 · 自部署 · GPL-3.0',
-    subtitle: '全量 / 增量 / 定时，把小米云服务中的相册与录音同步回本地存储。',
+    subtitle: '将小米云和 iCloud 相册备份到本地或 NAS。小米云相册有变动时，自动触发同步。',
   },
   footer: {
     license: 'Xiaomi Album Syncer · GPL-3.0 License',

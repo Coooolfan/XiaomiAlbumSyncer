@@ -28,6 +28,8 @@ Once started, open your browser and navigate to `http://localhost:8232`.
 > [!NOTE]
 > On your first visit, set an administrator password. This password is stored locally to protect your console.
 
+Use the language selector on the setup or sign-in card to switch languages.
+
 ## 2. Connect Your Cloud Account
 
 Navigate to **Settings** > **Sync Accounts** from the sidebar, then click **Add Account**:
@@ -37,36 +39,42 @@ Navigate to **Settings** > **Sync Accounts** from the sidebar, then click **Add 
 - **Xiaomi Cloud**: Choose Xiaomi Cloud and click QR Code Login. Scan the code using your Xiaomi phone/tablet to authorize. Credentials refresh automatically.
 - **Apple iCloud**: Choose Apple iCloud, enter your Apple ID and password, and submit the 2FA code. See [iCloud Photos](/en-US/docs/icloud) for prerequisites.
 
-Once authenticated, your remote album list will be fetched automatically.
+Check **Sync Accounts** for the **Authenticated** status. To rename an account, click the pencil icon, change the nickname and save without re-entering credentials.
+
+![Authenticated Xiaomi account and pending iCloud verification](/screenshots/en-US/settings-accounts.avif)
 
 ## 3. Create a Scheduled Task
 
-Navigate to **Schedule** in the sidebar and click **New Task**:
+Open **Schedules → New Task**, enter a name, select the account and choose the albums to back up.
 
-![Create scheduled sync task](/screenshots/en-US/schedule-new-task.avif)
+![New task with the Family account selected](/screenshots/en-US/schedule-new-task.avif)
 
-### Core Settings
+### Choose a sync mode
 
-| Option | Description | Example / Default |
-| ------ | ----------- | ----------------- |
-| **Name** | Friendly identifier for the task | `Daily Sync` |
-| **Account** | Cloud account bound to this task | Select your connected account |
-| **Albums** | Select target albums to sync | All albums or specific ones |
-| **Sync Mode** | Metadata discovery strategy | `CURSOR` (Recommended) / `FULL` / `TIMELINE` |
-| **Schedule** | 6- or 7-field Cron expression with seconds | `0 0 3 * * ?` (Every day at 3:00 AM) |
-| **Destination Path** | Target storage path with interpolation | `/data/${album}/${fileName}` |
+The mode determines what each run checks. New tasks default to **Cursor sync** (`CURSOR`). The first run builds a full baseline. Later runs read changes from the saved cursor, rebuilding the baseline if that cursor expires.
 
-### Understanding Sync Modes
+| Content | Suggested mode | Trigger |
+| --- | --- | --- |
+| Regular Xiaomi albums | Cursor sync | Cloud events and schedule |
+| Shared Xiaomi albums | Cursor sync | Schedule |
+| Xiaomi recordings | Full refresh | Schedule |
+| iCloud albums | Cursor sync | Schedule |
 
-- **Cursor Incremental (CURSOR - Recommended)**: Tracks checkpoint cursors per album to only fetch newly created or changed assets. Fast and supports resumption. Available for both Xiaomi and iCloud.
-- **Full Sync (FULL)**: Enumerates the entire remote library on every run. Best for periodic validation.
-- **Timeline Incremental (TIMELINE)**: Compares date timelines with the previous run (Xiaomi Cloud only).
+**Full refresh** (`FULL`) lists every asset in the selected albums on each run. Including recordings forces the entire task to use this mode, so create a separate task for them. Xiaomi albums also support **Timeline diff** (`TIMELINE`), which checks only dates with changes.
+
+### Set the schedule and save path
+
+For a regular Xiaomi Cloud album, open **Schedule & Storage**.
+
+1. Keep the schedule enabled, select 03:00 daily and check the time zone. The equivalent Cron expression is `0 0 3 * * ?`.
+2. Turn on **Cloud event trigger** (available since 0.22.0). An album change event starts a cursor sync for an enabled task. Downloads still take time. The schedule catches missed changes. Recordings and shared albums do not trigger a sync.
+3. Set the save path to `/app/download` to match the Docker mount above. Select **Create**.
+
+![Cloud events enabled alongside a daily 03:00 schedule](/screenshots/en-US/schedule-cloud-events.avif)
 
 ## 4. Run and Monitor
 
-After saving, you can click the **Execute** button on the task row to trigger an immediate sync.
-
-Download progress, asset transfer counts (photos, videos, audio), and detailed logs update in real time.
+Select **Run now** to build the baseline. Open the run details in task history. **Running** means work is in progress. **Completed** means no items failed. **Partial** means some items failed. **Failed** means all items failed or the run was interrupted. Review failed items, check account access and directory permissions, then select **Run now** again after resolving the issue.
 
 ## Next Steps
 
