@@ -6,10 +6,11 @@ export default {
     docs: '文档',
     theme: '切换主题',
     language: 'EN',
+    qqGroup: 'QQ 群',
   },
   hero: {
     badge: '开源 · 自部署 · GPL-3.0',
-    subtitle: '将小米云和 iCloud 相册备份到本地或 NAS。小米云相册有变动时，自动触发同步。',
+    subtitle: '实时小米云和 iCloud 相册备份到本地或 NAS',
   },
   footer: {
     license: 'Xiaomi Album Syncer · GPL-3.0 License',

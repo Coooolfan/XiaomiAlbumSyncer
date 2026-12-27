@@ -1,0 +1,49 @@
+export const meta = {
+  title: '原生安装',
+  description: '原生二进制与 JVM 两种非 Docker 部署方式。',
+  section: '安装',
+  order: 30,
+  slug: 'native-install',
+}
+
+# 原生安装
+
+除 Docker 外，Xiaomi Album Syncer 还提供原生二进制与 JVM 两种直接运行方式。所有部署方式产出的数据格式完全一致，数据库文件可无缝互通。
+
+## 方式对比
+
+| 方式 | 适用场景 | 运行时依赖 | 资源开销 |
+| ---- | -------- | ---------- | -------- |
+| **原生二进制 (Native)** | 无 Java 环境的服务器或桌面系统直接运行 | 无系统依赖 | 极速启动，内存占用极小 |
+| **JVM 独立运行** | 已有 Java 25 运行时或需要自定义 JVM 参数的环境 | JVM 25 或更高版本 | 标准 Java 运行时开销 |
+
+## 原生二进制 (Binary)
+
+无需安装 Java 环境，前往 [GitHub Releases](https://github.com/Coooolfan/XiaomiAlbumSyncer/releases) 下载对应系统的预编译包：
+
+- **Linux**: `xiaomi-album-syncer-linux-x64-vX.X.X.zip` / `arm64`
+- **macOS**: `xiaomi-album-syncer-macos-arm64-vX.X.X.zip`（Intel Mac 请使用 JVM 部署）
+- **Windows**: `xiaomi-album-syncer-windows-x64-vX.X.X.exe.zip`
+
+### Linux / macOS 运行
+
+```bash
+unzip xiaomi-album-syncer-linux-x64-v*.zip
+chmod +x xiaomi-album-syncer-*
+./xiaomi-album-syncer-*
+```
+
+### Windows 运行
+
+解压后双击运行 `.exe` 即可。
+
+## JVM 部署
+
+确保本地已安装 JVM 25 或更高版本，从 [GitHub Releases](https://github.com/Coooolfan/XiaomiAlbumSyncer/releases) 下载 JAR 包后运行：
+
+```bash
+java -jar xiaomi-album-syncer.jar
+```
+
+> [!TIP]
+> 如需开启 EXIF 拍摄时间回填，请另行安装并配置 ExifTool。参阅 [EXIF 与文件时间](/zh-CN/docs/exif)。

@@ -1,5 +1,8 @@
 # expressionTargetPath 使用指南
 
+> [!NOTE]
+> 本文档已迁移至官网文档站，最新内容请参阅：[下载路径表达式](https://xas.coooolfan.com/zh-CN/docs/expression-target-path/)。
+
 `expressionTargetPath` 允许你自定义下载文件的保存路径，并通过 `${...}` 插值填充动态信息。
 
 - 当 `expressionTargetPath` 为空、只包含空白，或**不包含任何支持的插值项**时，会自动回退到旧逻辑：

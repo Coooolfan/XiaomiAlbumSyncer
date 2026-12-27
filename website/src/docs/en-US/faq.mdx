@@ -8,7 +8,7 @@ export const meta = {
 
 # Frequently Asked Questions
 
-## 1. Authentication & Credentials
+## Authentication & Credentials
 
 ### How long does the Xiaomi login session last?
 After scanning the QR code, the backend automatically refreshes session cookies using the PassToken. As long as your account isn't logged out elsewhere, sessions remain valid indefinitely. If expired, the console will prompt you to scan again and can trigger Webhook alerts.
@@ -31,7 +31,7 @@ If you disabled password sign-in, follow the [recovery steps](/en-US/docs/oidc) 
 
 ---
 
-## 2. Synchronization & Downloads
+## Synchronization & Downloads
 
 ### Why is Cloud event trigger missing?
 
@@ -51,16 +51,20 @@ XAS downloads both the high-resolution still image (e.g. `.HEIC` / `.JPG`) and t
 If external software shows the photo date as the download date:
 - Ensure both **Rewrite EXIF Time** and **Rewrite File System Time** are toggled on.
 - Check that the task **Time Zone** matches your local timezone (e.g. `Asia/Shanghai`, `America/New_York`).
+- For native binary or JVM deployments, confirm ExifTool is installed and configured. See [EXIF & File Timestamps](/en-US/docs/exif).
 
 ### Why didn't my scheduled task trigger?
 XAS uses Solon Cron, which adheres to **6- or 7-field Cron syntax with seconds** (e.g. every day at 3:00 AM is `0 0 3 * * ?`, not the 5-field `0 3 * * *`). Also check your server system timezone.
 
 ---
 
-## 3. Storage & Networking
+## Storage & Networking
 
 ### Where are voice recordings saved and how to prevent collisions?
 Voice recordings share the task root target directory. By default, filenames are prefixed with `{assetId}_{fileName}`. You can also organize them using the `${recordingType}` placeholder in your path expression (e.g. `${recordingType}/${fileName}`).
 
 ### Can I expose the dashboard through a reverse proxy like Nginx?
 Yes. Ensure your reverse proxy forwards `Host` headers and terminates TLS for HTTPS (required for Passkey WebAuthn). For the `/mcp` streaming endpoint, disable proxy buffering (e.g. `proxy_buffering off;`) to preserve streamable HTTP responses.
+
+### How do I migrate from the legacy v2 CLI?
+If you have an existing v2 SQLite database (`old.db`), place it where the service can access it (for Docker, mount `-v /path/to/old.db:/app/old.db`), then open **Settings → Data → Import from V2** in the console to import historical download records and album mappings. Remove the file or mount afterward.

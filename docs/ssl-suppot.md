@@ -1,5 +1,8 @@
 # SSL 支持
 
+> [!NOTE]
+> 本文档已迁移至官网文档站，最新内容请参阅：[SSL / HTTPS](https://xas.coooolfan.com/zh-CN/docs/ssl/)。
+
 本项目基于 Solon 的 `server.ssl` 配置启用 HTTPS。
 
 ## 配置方式

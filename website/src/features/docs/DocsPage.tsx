@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Languages, List, Moon, Sun, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import {
   type DocsLocale,
   docsLocaleLabels,
@@ -12,7 +12,7 @@ import {
   listLocaleSections,
 } from './registry'
 import { mdxComponents } from './mdx-components'
-import { GITHUB_URL, GithubIcon } from '@/components/GithubIcon'
+import { SiteHeader } from '@/components/SiteHeader'
 import { useTheme } from '@/hooks/useTheme'
 import { setLocale } from '@/i18n'
 
@@ -332,52 +332,19 @@ export function DocsPage({ locale }: { locale: DocsLocale }) {
   const alternateHref = getAlternateDocHref(locale, entry.meta.slug)
   const CurrentDoc = entry.Component
 
-  const headerBtnClass =
-    'items-center gap-2 rounded px-3 py-2 text-sm font-medium text-neutral-500 transition-colors duration-300 hover:text-black dark:text-neutral-400 dark:hover:text-white'
-
   return (
     <div className="min-h-screen bg-white text-black transition-colors duration-300 selection:bg-neutral-200 dark:bg-black dark:text-white dark:selection:bg-neutral-800">
-      <header className="sticky top-0 z-40 border-b border-neutral-100 bg-white/90 backdrop-blur-sm transition-colors duration-300 dark:border-neutral-900 dark:bg-black/90">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-4">
-            <Link
-              to="/"
-              className="flex items-center gap-2 text-sm font-semibold tracking-tight text-black transition-colors duration-300 dark:text-white"
-            >
-              <img src="/logo.png" alt="Xiaomi Album Syncer" className="h-5 w-5" />
-              <span className="hidden font-mono sm:inline">Xiaomi Album Syncer</span>
-            </Link>
-            <div className="hidden h-5 w-px bg-neutral-200 transition-colors duration-300 md:block dark:bg-neutral-800" />
-            <span className="hidden text-sm text-neutral-500 transition-colors duration-300 md:block">
-              {t('docs.title')}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggle}
-              className="rounded p-2 text-neutral-500 transition-colors duration-300 hover:text-black dark:text-neutral-400 dark:hover:text-white"
-              aria-label={t('nav.theme')}
-            >
-              <Sun className="hidden h-4 w-4 dark:block" />
-              <Moon className="h-4 w-4 dark:hidden" />
-            </button>
-            <Link to={alternateHref} aria-label={docsLocaleLabels[targetLocale]} className={`inline-flex ${headerBtnClass}`}>
-              <Languages className="h-4 w-4" />
-              <span className="hidden sm:inline">{docsLocaleLabels[targetLocale]}</span>
-              <span className="sm:hidden">{t('nav.language')}</span>
-            </Link>
-            <a href={GITHUB_URL} target="_blank" rel="noreferrer" className={`hidden sm:inline-flex ${headerBtnClass}`}>
-              <GithubIcon className="h-4 w-4" />
-              GitHub
-            </a>
-            <button type="button" onClick={openMenu} className={`inline-flex lg:hidden ${headerBtnClass}`}>
-              <List className="h-4 w-4" />
-              {t('docs.menu')}
-            </button>
-          </div>
-        </div>
-      </header>
+      <SiteHeader
+        section="docs"
+        containerClassName="max-w-7xl px-4 sm:px-6 lg:px-8"
+        languageSwitch={{
+          kind: 'link',
+          to: alternateHref,
+          ariaLabel: docsLocaleLabels[targetLocale],
+        }}
+        onToggleTheme={toggle}
+        onOpenDocsMenu={openMenu}
+      />
 
       <div className="mx-auto flex max-w-7xl gap-8 px-4 py-8 sm:px-6 lg:px-8">
         <aside className="docs-scrollbar sticky top-24 hidden h-[calc(100vh-7rem)] w-56 shrink-0 overflow-y-auto pr-4 lg:block">

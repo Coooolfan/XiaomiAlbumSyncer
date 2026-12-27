@@ -8,7 +8,10 @@ export interface DocsRedirect {
   locale: DocsLocale
 }
 
-export const docsLegacyRedirects: readonly DocsRedirect[] = []
+export const docsLegacyRedirects: readonly DocsRedirect[] = [
+  { from: '/zh-CN/docs/install', to: '/zh-CN/docs/native-install/', locale: 'zh-CN' },
+  { from: '/en-US/docs/install', to: '/en-US/docs/native-install/', locale: 'en-US' },
+]
 
 export function normalizePathname(pathname: string) {
   if (pathname === '/') {

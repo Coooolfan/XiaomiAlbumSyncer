@@ -1,0 +1,34 @@
+export const meta = {
+  title: 'EXIF 与文件时间',
+  description: '说明 ExifTool 依赖安装、EXIF 拍摄时间回填与文件系统时间设置。',
+  section: '安装',
+  order: 32,
+  slug: 'exif',
+}
+
+# EXIF 与文件时间
+
+云端下载的照片或视频有时缺少内嵌拍摄时间，文件系统时间也会变成下载时刻。XAS 提供两种时间回填能力，便于 Immich、群晖 Photos、Apple Photos 等相册按正确时间线归档。
+
+## 两种回填方式
+
+| 选项 | 作用 | 外部依赖 |
+| --- | --- | --- |
+| **重写文件系统时间** | 将文件修改时间设为云端记录的拍摄时间（新建任务默认开启） | 无 |
+| **填充 EXIF 时间** | 仅在元数据缺失或为 `0000:00:00 00:00:00` 时补写拍摄时间，不覆盖已有正常时间 | 需要 ExifTool |
+
+- **图片**：补写 `EXIF:DateTimeOriginal` 与 `EXIF:OffsetTimeOriginal`（按任务配置的 EXIF 时区换算）。
+- **视频**：补写缺失的 QuickTime 创建/修改时间（UTC）。
+- **录音**：不执行 EXIF 写入。
+
+## 配置 ExifTool
+
+- **Docker 部署**：官方镜像（JVM 与 Native）已内置 ExifTool，保持「设置 → 系统配置」中的 **ExifTool 路径** 为默认值 `exiftool` 即可。
+- **原生二进制 / JVM 部署**：需自行安装 [ExifTool](https://exiftool.org/)：
+  - **macOS**：`brew install exiftool`
+  - **Debian / Ubuntu**：`sudo apt install libimage-exiftool-perl`
+  - **Windows**：从官网下载压缩包，将 `exiftool(-k).exe` 重命名为 `exiftool.exe`
+  - 若不在系统 `PATH` 中，在「设置 → 系统配置」里填写可执行文件的完整路径。
+
+> [!TIP]
+> 开启「填充 EXIF 时间」后，可在计划任务菜单中对已下载的历史文件单独执行「填充 EXIF 时间」或「重写文件系统时间」。

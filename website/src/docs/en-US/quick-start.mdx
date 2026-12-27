@@ -1,7 +1,7 @@
 export const meta = {
   title: 'Quick Start',
   description: 'Launch Xiaomi Album Syncer with Docker and configure your first album sync.',
-  section: 'Getting Started',
+  section: 'Installation',
   order: 20,
   slug: 'quick-start',
 }
@@ -10,7 +10,7 @@ export const meta = {
 
 This guide will walk you through starting the service with Docker, connecting your cloud account, and scheduling your first backup task.
 
-## 1. Start the Service
+## Start the Service
 
 Start the container with a single Docker command:
 
@@ -26,11 +26,11 @@ docker run -d \
 Once started, open your browser and navigate to `http://localhost:8232`.
 
 > [!NOTE]
-> On your first visit, set an administrator password. This password is stored locally to protect your console.
+> On your first visit, set an administrator password.
 
 Use the language selector on the setup or sign-in card to switch languages.
 
-## 2. Connect Your Cloud Account
+## Connect Your Cloud Account
 
 Navigate to **Settings** > **Sync Accounts** from the sidebar, then click **Add Account**:
 
@@ -43,7 +43,7 @@ Check **Sync Accounts** for the **Authenticated** status. To rename an account, 
 
 ![Authenticated Xiaomi account and pending iCloud verification](/screenshots/en-US/settings-accounts.avif)
 
-## 3. Create a Scheduled Task
+## Create a Scheduled Task
 
 Open **Schedules → New Task**, enter a name, select the account and choose the albums to back up.
 
@@ -56,7 +56,6 @@ The mode determines what each run checks. New tasks default to **Cursor sync** (
 | Content | Suggested mode | Trigger |
 | --- | --- | --- |
 | Regular Xiaomi albums | Cursor sync | Cloud events and schedule |
-| Shared Xiaomi albums | Cursor sync | Schedule |
 | Xiaomi recordings | Full refresh | Schedule |
 | iCloud albums | Cursor sync | Schedule |
 
@@ -72,12 +71,12 @@ For a regular Xiaomi Cloud album, open **Schedule & Storage**.
 
 ![Cloud events enabled alongside a daily 03:00 schedule](/screenshots/en-US/schedule-cloud-events.avif)
 
-## 4. Run and Monitor
+## Run and Monitor
 
 Select **Run now** to build the baseline. Open the run details in task history. **Running** means work is in progress. **Completed** means no items failed. **Partial** means some items failed. **Failed** means all items failed or the run was interrupted. Review failed items, check account access and directory permissions, then select **Run now** again after resolving the issue.
 
 ## Next Steps
 
-- Explore more deployment options: [Install](/en-US/docs/install)
+- Deploy without Docker via binary or JVM: [Native Installation](/en-US/docs/native-install)
 - Read prerequisites for Apple libraries: [iCloud Photos](/en-US/docs/icloud)
 - Customize file naming and folder hierarchy: [Expression Target Path](/en-US/docs/expression-target-path)

@@ -7,11 +7,12 @@ export default {
     docs: 'Docs',
     theme: 'Toggle theme',
     language: '中文',
+    qqGroup: 'QQ Group',
   },
   hero: {
     badge: 'Open Source · Self-hosted · GPL-3.0',
     subtitle:
-      'Back up Xiaomi Cloud and iCloud photos to local storage or a NAS. Start a sync automatically when Xiaomi Cloud albums change.',
+      'Back up Xiaomi Cloud and iCloud photos to local storage or a NAS',
   },
   footer: {
     license: 'Xiaomi Album Syncer · GPL-3.0 License',

@@ -1,9 +1,10 @@
-import { Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import HomePage from '../pages/HomePage'
 import SiteNotFoundPage from '../pages/SiteNotFoundPage'
 import { DocsPage } from '../features/docs/DocsPage'
 import { getDocEntry, getDocsRootHref, getPreferredDocsLocale, isDocsLocale } from '../features/docs/registry'
+import { getLegacyRedirect } from './routing'
 
 function DocsRedirect() {
   const { i18n } = useTranslation()
@@ -11,10 +12,16 @@ function DocsRedirect() {
 }
 
 function LocaleDocsPage() {
+  const { pathname } = useLocation()
   const { locale, '*': slug = '' } = useParams()
 
   if (!locale || !isDocsLocale(locale)) {
     return <SiteNotFoundPage />
+  }
+
+  const redirect = getLegacyRedirect(pathname)
+  if (redirect) {
+    return <Navigate replace to={redirect.to} />
   }
 
   if (getDocEntry(locale, slug) === null) {

@@ -1,0 +1,34 @@
+export const meta = {
+  title: 'EXIF & File Timestamps',
+  description: 'Install ExifTool and configure EXIF capture time and file system timestamp restoration.',
+  section: 'Installation',
+  order: 32,
+  slug: 'exif',
+}
+
+# EXIF & File Timestamps
+
+Downloaded photos and videos can lack embedded capture timestamps, and their file system timestamps default to the download time. XAS supports two timestamp restoration options so photo managers such as Immich, Synology Photos, and Apple Photos sort assets accurately.
+
+## Restoration Options
+
+| Option | Behavior | Dependency |
+| --- | --- | --- |
+| **Rewrite File System Time** | Sets the file modification time to the cloud capture time (enabled by default) | None |
+| **Rewrite EXIF Time** | Fills missing or `0000:00:00 00:00:00` capture metadata without overwriting valid timestamps | ExifTool |
+
+- **Images**: Writes `EXIF:DateTimeOriginal` and `EXIF:OffsetTimeOriginal` using the task's EXIF time zone.
+- **Videos**: Fills missing QuickTime create/modify timestamps in UTC.
+- **Recordings**: Skipped for EXIF processing.
+
+## Setting Up ExifTool
+
+- **Docker**: Official images (JVM and Native) already bundle ExifTool. Keep **ExifTool path** under **Settings → System** as `exiftool`.
+- **Native Binary / JVM**: Install [ExifTool](https://exiftool.org/) on the host:
+  - **macOS**: `brew install exiftool`
+  - **Debian / Ubuntu**: `sudo apt install libimage-exiftool-perl`
+  - **Windows**: Download from the ExifTool website and rename `exiftool(-k).exe` to `exiftool.exe`
+  - If `exiftool` is not in your system `PATH`, set the full executable path in **Settings → System**.
+
+> [!TIP]
+> You can also run **Fill EXIF Time** or **Rewrite File System Time** on previously downloaded files from the task action menu.

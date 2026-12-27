@@ -40,4 +40,18 @@ void i18n.use(initReactI18next).init({
   returnNull: false,
 })
 
+if (import.meta.hot) {
+  import.meta.hot.accept(['./locales/zh-CN', './locales/en-US'], ([nextZhCN, nextEnUS]) => {
+    if (nextZhCN) {
+      i18n.removeResourceBundle('zh-CN', 'translation')
+      i18n.addResourceBundle('zh-CN', 'translation', nextZhCN.default, true, true)
+    }
+    if (nextEnUS) {
+      i18n.removeResourceBundle('en-US', 'translation')
+      i18n.addResourceBundle('en-US', 'translation', nextEnUS.default, true, true)
+    }
+    i18n.emit('languageChanged', i18n.language)
+  })
+}
+
 export default i18n

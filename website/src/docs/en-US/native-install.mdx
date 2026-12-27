@@ -1,0 +1,49 @@
+export const meta = {
+  title: 'Native Installation',
+  description: 'Deploy Xiaomi Album Syncer with a standalone native binary or JVM without Docker.',
+  section: 'Installation',
+  order: 30,
+  slug: 'native-install',
+}
+
+# Native Installation
+
+In addition to Docker, Xiaomi Album Syncer can run directly as a standalone native binary or on the JVM. All deployment methods share the exact same database format and storage layout.
+
+## Comparison
+
+| Method | Best For | Runtime Requirements | Resource Overhead |
+| ------ | -------- | -------------------- | ----------------- |
+| **Native Binary** | Desktops or servers without a Java runtime | None | Near-instant startup, minimal memory footprint |
+| **JVM Standalone** | Existing Java 25+ environments or custom JVM flags | JVM 25 or higher | Standard JVM environment |
+
+## Native Binary
+
+No Java installation needed. Download pre-built binaries directly from [GitHub Releases](https://github.com/Coooolfan/XiaomiAlbumSyncer/releases):
+
+- **Linux**: `xiaomi-album-syncer-linux-x64-vX.X.X.zip` / `arm64`
+- **macOS**: `xiaomi-album-syncer-macos-arm64-vX.X.X.zip` (use the JVM deployment on Intel Macs)
+- **Windows**: `xiaomi-album-syncer-windows-x64-vX.X.X.exe.zip`
+
+### Linux / macOS
+
+```bash
+unzip xiaomi-album-syncer-linux-x64-v*.zip
+chmod +x xiaomi-album-syncer-*
+./xiaomi-album-syncer-*
+```
+
+### Windows
+
+Extract the zip and double-click the `.exe` file.
+
+## JVM
+
+Ensure JVM 25 or newer is installed, then download the JAR from [GitHub Releases](https://github.com/Coooolfan/XiaomiAlbumSyncer/releases) and run:
+
+```bash
+java -jar xiaomi-album-syncer.jar
+```
+
+> [!TIP]
+> To use EXIF capture time restoration, install and configure ExifTool on the host. See [EXIF & File Timestamps](/en-US/docs/exif).

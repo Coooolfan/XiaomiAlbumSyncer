@@ -1,5 +1,8 @@
 # Passkey 登录
 
+> [!NOTE]
+> 本文档已迁移至官网文档站，最新内容请参阅：[Passkey 登录](https://xas.coooolfan.com/zh-CN/docs/passkey/)。
+
 本项目支持使用 Passkey（WebAuthn）进行无密码登录，提供更安全、便捷的身份验证方式。
 
 ## 功能概述
