@@ -69,9 +69,40 @@ function collectCssFiles(chunk, seen = new Set()) {
   return cssFiles
 }
 
+function collectImportedFiles(chunk, seen = new Set()) {
+  const files = new Set()
+
+  for (const imported of chunk.imports ?? []) {
+    if (seen.has(imported)) {
+      continue
+    }
+
+    seen.add(imported)
+    const importedChunk = manifest[imported]
+
+    if (!importedChunk) {
+      continue
+    }
+
+    if (importedChunk.file) {
+      files.add(importedChunk.file)
+    }
+
+    for (const nestedFile of collectImportedFiles(importedChunk, seen)) {
+      files.add(nestedFile)
+    }
+  }
+
+  return files
+}
+
 function renderHead(seo, clientEntry) {
   const cssLinks = [...collectCssFiles(clientEntry)]
     .map((href) => `<link rel="stylesheet" href="/${escapeHtml(ensurePosixPath(href))}">`)
+    .join('\n    ')
+
+  const modulePreloadLinks = [...collectImportedFiles(clientEntry)]
+    .map((href) => `<link rel="modulepreload" crossorigin href="/${escapeHtml(ensurePosixPath(href))}">`)
     .join('\n    ')
 
   const alternateLinks = seo.alternates
@@ -90,6 +121,7 @@ function renderHead(seo, clientEntry) {
     robotsMeta,
     alternateLinks,
     cssLinks,
+    modulePreloadLinks,
     themeInitScript,
   ].filter(Boolean).join('\n    ')
 }

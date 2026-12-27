@@ -11,33 +11,65 @@ import remarkGfm from 'remark-gfm'
 import rehypeSlug from 'rehype-slug'
 import rehypeShiki from '@shikijs/rehype'
 
-const mdxPlugin = mdx({
-  remarkPlugins: [remarkGfm],
-  rehypePlugins: [
-    rehypeSlug,
-    [
-      rehypeShiki,
-      {
-        themes: {
-          light: 'github-light',
-          dark: 'github-dark',
-        },
-        defaultColor: false,
-        defaultLanguage: 'text',
-        fallbackLanguage: 'text',
-      },
-    ],
-  ],
-}) as Plugin
-
-mdxPlugin.enforce = 'pre'
-
 const SITE_URL = process.env.VITE_SITE_URL ?? 'http://localhost:5173'
 const DOCS_DIR = path.resolve(import.meta.dirname, 'src/docs')
 const LOCALES = ['zh-CN', 'en-US'] as const
 const DOCKER_HUB_REPO = 'coolfan1024/xiaomi-album-syncer'
 const DOCKER_PULL_COUNT_CACHE = path.resolve(import.meta.dirname, 'node_modules/.tmp/docker-pull-count.json')
 const DOCKER_PULL_COUNT_TTL_MS = 60_000
+
+function collectDocCodeLangs(): string[] {
+  const langs = new Set<string>(['bash', 'json', 'yaml'])
+  for (const locale of LOCALES) {
+    const localeDir = path.join(DOCS_DIR, locale)
+    if (!fs.existsSync(localeDir)) continue
+    for (const file of fs.readdirSync(localeDir)) {
+      if (!file.endsWith('.mdx')) continue
+      const content = fs.readFileSync(path.join(localeDir, file), 'utf8')
+      for (const match of content.matchAll(/```([a-zA-Z0-9_-]+)/g)) {
+        const lang = match[1].toLowerCase()
+        if (lang && lang !== 'text' && lang !== 'plaintext') {
+          langs.add(lang)
+        }
+      }
+    }
+  }
+  return [...langs]
+}
+
+function createMdxPlugin(): Plugin {
+  const plugin = mdx({
+    remarkPlugins: [remarkGfm],
+    rehypePlugins: [
+      rehypeSlug,
+      [
+        rehypeShiki,
+        {
+          langs: collectDocCodeLangs(),
+          themes: {
+            light: 'github-light',
+            dark: 'github-dark',
+          },
+          defaultColor: false,
+          defaultLanguage: 'text',
+          fallbackLanguage: 'text',
+        },
+      ],
+    ],
+  }) as Plugin
+
+  plugin.enforce = 'pre'
+
+  if (typeof plugin.transform === 'function') {
+    const originalTransform = plugin.transform
+    plugin.transform = {
+      filter: { id: /\.mdx(?:$|\?)/ },
+      handler: originalTransform,
+    }
+  }
+
+  return plugin
+}
 
 async function fetchDockerPullCount(): Promise<number | null> {
   const fromEnv = process.env.VITE_DOCKER_PULL_COUNT
@@ -208,7 +240,7 @@ function sitemapPlugin(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig(async () => {
+export default defineConfig(async ({ isSsrBuild }) => {
   const dockerPullCount = await fetchDockerPullCount()
 
   return {
@@ -217,11 +249,48 @@ export default defineConfig(async () => {
     },
     build: {
       manifest: true,
+      ...(isSsrBuild
+        ? {}
+        : {
+            rolldownOptions: {
+              output: {
+                codeSplitting: {
+                  groups: [
+                    {
+                      name: 'react',
+                      test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,
+                      priority: 30,
+                    },
+                    {
+                      name: 'i18n',
+                      test: /node_modules[\\/](i18next|react-i18next)[\\/]/,
+                      priority: 25,
+                    },
+                    {
+                      name: 'docs-zh',
+                      test: /src[\\/]docs[\\/]zh-CN[\\/]/,
+                      priority: 20,
+                    },
+                    {
+                      name: 'docs-en',
+                      test: /src[\\/]docs[\\/]en-US[\\/]/,
+                      priority: 20,
+                    },
+                    {
+                      name: 'vendor',
+                      test: /node_modules[\\/]/,
+                      priority: 10,
+                    },
+                  ],
+                },
+              },
+            },
+          }),
     },
     plugins: [
-      mdxPlugin,
+      createMdxPlugin(),
       previewDirectoryRedirectPlugin(),
-      sitemapPlugin(),
+      ...(isSsrBuild ? [] : [sitemapPlugin()]),
       react({
         include: /\.(mdx|js|jsx|ts|tsx)$/,
       }),
