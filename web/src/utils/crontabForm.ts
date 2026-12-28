@@ -12,6 +12,8 @@ export interface LocalCronForm extends Writable<Omit<CrontabCreateInput, 'albumI
   albumIds: number[]
 }
 
+export const DEFAULT_DOWNLOAD_PATH = '/app/download'
+
 const DEFAULT_PATH_SUFFIX = '/${album}/${downloadFileName}'
 
 function trimTrailingSlash(path: string): string {
@@ -45,11 +47,14 @@ export function buildSubmitConfig(form: LocalCronForm): CrontabConfig {
   }
 }
 
-export function createDefaultCronConfig(defaultTz: string): CrontabConfig {
+export function createDefaultCronConfig(
+  defaultTz: string,
+  defaultTargetPath: string = DEFAULT_DOWNLOAD_PATH,
+): CrontabConfig {
   return {
     expression: '0 0 23 * * ?',
     timeZone: defaultTz,
-    targetPath: '/app/download',
+    targetPath: defaultTargetPath,
     downloadImages: true,
     downloadVideos: true,
     downloadAudios: true,
@@ -68,14 +73,18 @@ export function createDefaultCronConfig(defaultTz: string): CrontabConfig {
   }
 }
 
-export function createEmptyCronForm(defaultTz: string, accountId: number): LocalCronForm {
+export function createEmptyCronForm(
+  defaultTz: string,
+  accountId: number,
+  defaultTargetPath: string = DEFAULT_DOWNLOAD_PATH,
+): LocalCronForm {
   return {
     name: i18n.global.t('cronform.field.defaultName'),
     description: '',
     enabled: true,
     syncMode: 'CURSOR' satisfies CrontabSyncMode,
     accountId,
-    config: createDefaultCronConfig(defaultTz),
+    config: createDefaultCronConfig(defaultTz, defaultTargetPath),
     albumIds: [],
   }
 }

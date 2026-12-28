@@ -1,0 +1,116 @@
+#!/bin/bash
+
+LOG_FILE="${TRIM_PKGVAR}/info.log"
+PID_FILE="${TRIM_PKGVAR}/app.pid"
+APP_BIN="${TRIM_APPDEST}/server/xiaomi-album-syncer"
+
+write_temp_error() {
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        printf "%s\n" "$1" >> "${TRIM_TEMP_LOGFILE}"
+    fi
+}
+
+check_process() {
+    [ -n "$1" ] && kill -0 "$1" 2>/dev/null
+}
+
+status_process() {
+    if [ -f "${PID_FILE}" ]; then
+        local pid
+        pid="$(cat "${PID_FILE}")"
+        if check_process "${pid}"; then
+            return 0
+        fi
+        rm -f "${PID_FILE}"
+    fi
+    return 1
+}
+
+start_process() {
+    if status_process; then
+        return 0
+    fi
+
+    mkdir -p "${TRIM_PKGVAR}/db" "${TRIM_PKGVAR}/logs"
+    if [ -n "${TRIM_PKGTMP:-}" ]; then
+        mkdir -p "${TRIM_PKGTMP}"
+    fi
+
+    if [ ! -x "${APP_BIN}" ]; then
+        write_temp_error "xiaomi-album-syncer binary not found or not executable: ${APP_BIN}"
+        return 1
+    fi
+
+    (
+        cd "${TRIM_PKGVAR}" || exit 1
+        export PATH="${TRIM_APPDEST}/exiftool:${PATH}"
+        export SERVER_PORT="${TRIM_SERVICE_PORT:-8232}"
+        export APP_DB_PATH="${TRIM_PKGVAR}/db/xiaomialbumsyncer.db"
+        if [ -n "${TRIM_PKGTMP:-}" ]; then
+            export TMPDIR="${TRIM_PKGTMP}"
+        fi
+        exec "${APP_BIN}" >> "${LOG_FILE}" 2>&1
+    ) &
+    local pid="$!"
+    printf "%s\n" "${pid}" > "${PID_FILE}"
+
+    local i
+    for i in 1 2; do
+        sleep 0.5
+        if ! check_process "${pid}"; then
+            write_temp_error "xiaomi-album-syncer exited right after start, last log lines:"
+            if [ -f "${LOG_FILE}" ] && [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+                tail -n 20 "${LOG_FILE}" >> "${TRIM_TEMP_LOGFILE}"
+            fi
+            rm -f "${PID_FILE}"
+            return 1
+        fi
+    done
+    return 0
+}
+
+stop_process() {
+    if [ ! -f "${PID_FILE}" ]; then
+        return 0
+    fi
+    local pid
+    pid="$(cat "${PID_FILE}")"
+    if ! check_process "${pid}"; then
+        rm -f "${PID_FILE}"
+        return 0
+    fi
+
+    kill -TERM "${pid}" 2>/dev/null
+    local i
+    for i in $(seq 1 15); do
+        if ! check_process "${pid}"; then
+            rm -f "${PID_FILE}"
+            return 0
+        fi
+        sleep 1
+    done
+
+    kill -KILL "${pid}" 2>/dev/null
+    sleep 1
+    rm -f "${PID_FILE}"
+    return 0
+}
+
+case "${1:-}" in
+    start)
+        start_process
+        ;;
+    stop)
+        stop_process
+        ;;
+    status)
+        if status_process; then
+            exit 0
+        fi
+        exit 3
+        ;;
+    *)
+        write_temp_error "unknown command: ${1:-}"
+        exit 1
+        ;;
+esac

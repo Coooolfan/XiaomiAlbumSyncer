@@ -4,6 +4,7 @@ import { api } from '@/ApiInstance'
 import type { CrontabDto } from '@/__generated/model/dto'
 import {
   createEmptyCronForm,
+  DEFAULT_DOWNLOAD_PATH,
   mapCrontabToForm,
   targetBasePath,
   type LocalCronForm,
@@ -21,6 +22,7 @@ function resolveDefaultTimeZone() {
 
 export function useCronForm(getDefaultAccountId: () => number) {
   const defaultTz = resolveDefaultTimeZone()
+  const defaultTargetPath = ref(DEFAULT_DOWNLOAD_PATH)
   const showCronDialog = ref(false)
   const isEditing = ref(false)
   const editingId = ref<number | null>(null)
@@ -91,11 +93,31 @@ export function useCronForm(getDefaultAccountId: () => number) {
     }
   }
 
+  async function loadDefaultTargetPath() {
+    try {
+      const info = await api.systemConfigController.getSystemInfo()
+      const resolved = info.defaultDownloadPath?.trim()
+      if (!resolved) return
+      defaultTargetPath.value = resolved
+      if (
+        showCronDialog.value &&
+        !isEditing.value &&
+        cronForm.value.config.targetPath === DEFAULT_DOWNLOAD_PATH
+      ) {
+        cronForm.value.config = { ...cronForm.value.config, targetPath: resolved }
+      }
+    } catch (err) {
+      console.warn('获取默认下载路径失败', err)
+    }
+  }
+
+  void loadDefaultTargetPath()
+
   function openCreateCron() {
     isEditing.value = false
     editingId.value = null
     const accountId = getDefaultAccountId()
-    cronForm.value = createEmptyCronForm(defaultTz, accountId)
+    cronForm.value = createEmptyCronForm(defaultTz, accountId, defaultTargetPath.value)
     formErrors.value = {}
     showCronDialog.value = true
   }
@@ -200,6 +222,7 @@ export function useCronForm(getDefaultAccountId: () => number) {
     isEditing,
     editingId,
     cronForm,
+    defaultTargetPath,
     formErrors,
     timeZones,
     targetPathMountWarning,

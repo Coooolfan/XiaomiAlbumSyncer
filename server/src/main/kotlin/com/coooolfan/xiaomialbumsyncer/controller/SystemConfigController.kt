@@ -159,7 +159,8 @@ class SystemConfigController(
         return SystemInfoResponse(
             aotRuntime = isAotRuntime,
             nativeImage = isNativeImage,
-            jvmVersion = jvmVersion
+            jvmVersion = jvmVersion,
+            defaultDownloadPath = mountPathService.resolveDefaultDownloadPath()
         )
     }
 
@@ -305,12 +306,14 @@ data class IsInitResponse(
  * @property nativeImage 是否运行在原生镜像中
  * @property jvmVersion JVM版本号
  * @property appVersion 应用程序版本号
+ * @property defaultDownloadPath 默认下载路径
  */
 data class SystemInfoResponse(
     val aotRuntime: Boolean,
     val nativeImage: Boolean,
     val jvmVersion: String?,
-    val appVersion: String = loadAppVersion()
+    val appVersion: String = loadAppVersion(),
+    val defaultDownloadPath: String = MountPathService.DEFAULT_DOWNLOAD_PATH
 )
 
 data class MountPathCheckRequest(

@@ -47,3 +47,9 @@ logs/
 
 /server/db/
 /docs/plan/e2ee
+
+# fnOS 开发者签名材料与打包产物
+developer.key
+developer.csr
+developer.crt
+*.fpk

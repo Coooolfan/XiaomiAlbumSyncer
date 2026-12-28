@@ -93,6 +93,7 @@ const {
   isEditing,
   editingId,
   cronForm,
+  defaultTargetPath,
   formErrors,
   timeZones,
   targetPathMountWarning,
@@ -354,6 +355,7 @@ watch(showHistoryDetailsDialog, (visible) => {
       :is-editing="isEditing"
       :saving="saving"
       :form="cronForm"
+      :default-target-path="defaultTargetPath"
       :form-errors="formErrors"
       :time-zones="timeZones"
       :account-options="accountOptions"

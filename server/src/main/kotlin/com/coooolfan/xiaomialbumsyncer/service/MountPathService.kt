@@ -86,10 +86,49 @@ class MountPathService {
         }
     }
 
+
+    /**
+     * 解析默认下载路径
+     *
+     * 优先取 TRIM_DATA_ACCESSIBLE_PATHS 的第一个有效路径；
+     * 其次从 TRIM_DATA_SHARE_PATHS 中优先取以 /data 结尾的路径，否则取第一个有效路径；
+     * 兜底返回 [DEFAULT_DOWNLOAD_PATH]。
+     */
+    fun resolveDefaultDownloadPath(env: Map<String, String> = System.getenv()): String {
+        val accessible = splitPaths(env["TRIM_DATA_ACCESSIBLE_PATHS"])
+        if (accessible.isNotEmpty()) {
+            return accessible.first()
+        }
+
+        val shares = splitPaths(env["TRIM_DATA_SHARE_PATHS"])
+        if (shares.isNotEmpty()) {
+            return shares.firstOrNull { it == "/data" || it.endsWith("/data") } ?: shares.first()
+        }
+
+        return DEFAULT_DOWNLOAD_PATH
+    }
+
+    private fun splitPaths(value: String?): List<String> {
+        if (value.isNullOrBlank()) {
+            return emptyList()
+        }
+        return value.split(':')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { trimTrailingSlash(it) }
+    }
+
+    private fun trimTrailingSlash(path: String): String {
+        val trimmed = path.trimEnd('/')
+        return trimmed.ifEmpty { "/" }
+    }
+
     companion object {
         private val log = LoggerFactory.getLogger(MountPathService::class.java)
         private val DOCKER_ENV_PATH: Path = Path.of("/.dockerenv")
         private val MOUNT_INFO_PATH: Path = Path.of("/proc/self/mountinfo")
         private val MOUNT_INFO_ESCAPE_REGEX = Regex("""\\([0-7]{3})""")
+
+        const val DEFAULT_DOWNLOAD_PATH: String = "/app/download"
     }
 }

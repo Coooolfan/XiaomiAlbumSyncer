@@ -1,0 +1,16 @@
+appname               = com.coooolfan.xas
+version               = __VERSION__
+display_name          = Xiaomi Album Syncer
+desc                  = 将小米云和 iCloud 相册同步到 NAS。首次打开请立即设置管理密码。
+platform              = __PLATFORM__
+source                = thirdparty
+maintainer            = Coooolfan
+maintainer_url        = https://github.com/Coooolfan/XiaomiAlbumSyncer
+distributor           = Coooolfan
+distributor_url       = https://github.com/Coooolfan/XiaomiAlbumSyncer
+desktop_uidir         = ui
+desktop_applaunchname = com.coooolfan.xas.Application
+service_port          = 8232
+checkport             = true
+ctl_stop              = true
+os_min_version        = 1.2.1200

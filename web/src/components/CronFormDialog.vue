@@ -21,6 +21,7 @@ import OptionCard from '@/components/OptionCard.vue'
 import CronHelp from '@/components/CronHelp.vue'
 import CronExpressionBuilder from '@/components/CronExpressionBuilder.vue'
 import { parseCron } from '@/utils/cronBuilder'
+import { DEFAULT_DOWNLOAD_PATH } from '@/utils/crontabForm'
 import type { CloudProvider, CrontabSyncMode } from '@/__generated/model/enums'
 import type { LocalCronForm } from '@/utils/crontabForm'
 
@@ -34,6 +35,7 @@ const props = defineProps<{
   accountOptions: ReadonlyArray<{ label: string; value: number; provider?: CloudProvider }>
   formAlbumOptions: ReadonlyArray<{ label: string; value: number; recording?: boolean }>
   targetPathMountWarning: boolean
+  defaultTargetPath?: string
   validateCronForm: (fields?: readonly string[]) => boolean
 }>()
 
@@ -165,6 +167,13 @@ watch(formErrors, (errors) => {
 
 // 仅切换路径输入的提示和帮助内容，提交时由 targetPath 本身是否含插值决定
 const useExpressionPath = ref(false)
+
+const targetPathPlaceholder = computed(() => {
+  const base = (props.defaultTargetPath ?? DEFAULT_DOWNLOAD_PATH).replace(/\/+$/, '') || '/'
+  const suffix = '/${album}/${fileName}'
+  if (base === '/') return useExpressionPath.value ? suffix : base
+  return useExpressionPath.value ? `${base}${suffix}` : base
+})
 const activeHelp = ref<'cron' | 'expression' | null>(null)
 
 const cronInputMode = ref<'visual' | 'raw'>('visual')
@@ -544,9 +553,7 @@ watch(
               </div>
               <InputText
                 v-model="form.config.targetPath"
-                :placeholder="
-                  useExpressionPath ? '/app/download/${album}/${fileName}' : '/app/download'
-                "
+                :placeholder="targetPathPlaceholder"
                 class="w-full"
                 @focus="useExpressionPath && openHelp('expression')"
               />

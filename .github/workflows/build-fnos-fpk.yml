@@ -1,0 +1,96 @@
+name: XAS fnOS FPK Build
+run-name: XAS fnOS FPK Build ${{ inputs.version }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "FPK 版本号（需符合 fnpack 格式 x.y.z，例如 0.23.1）"
+        required: true
+        type: string
+        default: '0.0.1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fnos-fpk-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  build-assets:
+    name: 构建
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ inputs.version }}
+      prerelease: 'false'
+      publish_docker: 'false'
+      publish_latest: 'false'
+    secrets: inherit
+
+  package-fnos-fpk:
+    name: 打包签名 FPK
+    needs: build-assets
+    runs-on: ubuntu-latest
+    environment: fnos-release
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v5
+
+      - name: 设置发布元信息
+        run: |
+          echo "VERSION=${{ inputs.version }}" >> $GITHUB_ENV
+
+      - name: 下载 Native 产物 (linux-x64)
+        uses: actions/download-artifact@v7
+        with:
+          name: native-linux-x64
+          path: dist
+
+      - name: 下载 Native 产物 (linux-arm64)
+        uses: actions/download-artifact@v7
+        with:
+          name: native-linux-arm64
+          path: dist
+
+      - name: 写入 fnOS 签名材料
+        env:
+          FN_KEY: ${{ secrets.FN_KEY }}
+          FN_CERT: ${{ secrets.FN_CERT }}
+        run: |
+          python3 ./.github/scripts/fnos/write-signing-material.py "$RUNNER_TEMP/fnos-signing"
+
+      - name: 构建飞牛 FPK (x86)
+        run: |
+          ./pkg/fnos/build.sh \
+            --version "$VERSION" \
+            --platform x86 \
+            --binary "dist/xiaomi-album-syncer-linux-x64-v${VERSION}" \
+            --output "dist/xiaomi-album-syncer-fnos-x86-v${VERSION}.fpk" \
+            --key "$RUNNER_TEMP/fnos-signing/developer.key" \
+            --cert "$RUNNER_TEMP/fnos-signing/developer.crt" \
+            --cache-dir "$RUNNER_TEMP/fnos-cache"
+
+      - name: 构建飞牛 FPK (arm)
+        run: |
+          ./pkg/fnos/build.sh \
+            --version "$VERSION" \
+            --platform arm \
+            --binary "dist/xiaomi-album-syncer-linux-arm64-v${VERSION}" \
+            --output "dist/xiaomi-album-syncer-fnos-arm-v${VERSION}.fpk" \
+            --key "$RUNNER_TEMP/fnos-signing/developer.key" \
+            --cert "$RUNNER_TEMP/fnos-signing/developer.crt" \
+            --cache-dir "$RUNNER_TEMP/fnos-cache"
+
+      - name: 清理 fnOS 签名材料
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/fnos-signing"
+
+      - name: 上传签名 FPK
+        uses: actions/upload-artifact@v7
+        with:
+          name: fnos-fpk
+          path: |
+            dist/xiaomi-album-syncer-fnos-x86-v${{ inputs.version }}.fpk
+            dist/xiaomi-album-syncer-fnos-arm-v${{ inputs.version }}.fpk

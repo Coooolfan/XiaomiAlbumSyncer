@@ -19,4 +19,8 @@ export interface SystemInfoResponse {
      * 应用程序版本号
      */
     readonly appVersion: string;
+    /**
+     * 默认下载路径
+     */
+    readonly defaultDownloadPath: string;
 }

@@ -1,0 +1,13 @@
+{
+  ".url": {
+    "com.coooolfan.xas.Application": {
+      "title": "Xiaomi Album Syncer",
+      "icon": "images/icon_{0}.png",
+      "type": "url",
+      "protocol": "http",
+      "port": "8232",
+      "url": "/",
+      "allUsers": false
+    }
+  }
+}
