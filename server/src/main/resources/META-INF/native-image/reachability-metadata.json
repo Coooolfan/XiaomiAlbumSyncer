@@ -2355,6 +2355,10 @@
           "parameterTypes": []
         },
         {
+          "name": "getDefaultDownloadPath",
+          "parameterTypes": []
+        },
+        {
           "name": "getJvmVersion",
           "parameterTypes": []
         },
