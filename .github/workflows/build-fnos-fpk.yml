@@ -23,6 +23,8 @@ jobs:
     with:
       version: ${{ inputs.version }}
       prerelease: 'false'
+      build_jar: 'false'
+      linux_only: 'true'
       publish_docker: 'false'
       publish_latest: 'false'
     secrets: inherit

@@ -11,6 +11,16 @@ on:
         required: false
         default: "false"
         type: string
+      build_jar:
+        description: "是否构建 JAR 包"
+        required: false
+        default: "true"
+        type: string
+      linux_only:
+        description: "仅构建 Linux (x64/arm64) 原生可执行文件"
+        required: false
+        default: "false"
+        type: string
       publish_docker:
         description: "是否推送 Docker 镜像"
         required: false
@@ -31,6 +41,14 @@ on:
         description: "是否为预发布版本"
         required: false
         default: "false"
+      build_jar:
+        description: "是否构建 JAR 包"
+        required: false
+        default: "true"
+      linux_only:
+        description: "仅构建 Linux (x64/arm64) 原生可执行文件"
+        required: false
+        default: "false"
       publish_docker:
         description: "是否推送 Docker 镜像"
         required: false
@@ -41,13 +59,24 @@ on:
         default: "false"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-frontend:
     name: 构建前端资源
     runs-on: ubuntu-latest
+    outputs:
+      native_matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
+      - name: 生成 Native 构建矩阵
+        id: set-matrix
+        run: |
+          if [ "${{ inputs.linux_only }}" = "true" ]; then
+            echo 'matrix=[{"os":"ubuntu-24.04","arch":"x64","os_name":"linux"},{"os":"ubuntu-24.04-arm","arch":"arm64","os_name":"linux"}]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix=[{"os":"ubuntu-24.04","arch":"x64","os_name":"linux"},{"os":"ubuntu-24.04-arm","arch":"arm64","os_name":"linux"},{"os":"macos-15","arch":"arm64","os_name":"macos"},{"os":"windows-2025","arch":"x64","os_name":"windows"}]' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 检出代码
         uses: actions/checkout@v5
 
@@ -85,6 +114,7 @@ jobs:
   build-jar:
     # 编译到 JAR 包不使用 GraalVM JDK，需要独立的 Job
     name: 构建 JAR 包
+    if: inputs.build_jar == 'true'
     needs: build-frontend
     runs-on: ubuntu-latest
 
@@ -140,21 +170,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            arch: x64
-            os_name: linux
-          - os: ubuntu-24.04-arm
-            arch: arm64
-            os_name: linux
-          # GraalVM 不支持 macOS x64
-          - os: macos-15
-            arch: arm64
-            os_name: macos
-          # GraalVM 不支持 Windows ARM64
-          - os: windows-2025
-            arch: x64
-            os_name: windows
+        include: ${{ fromJson(needs.build-frontend.outputs.native_matrix) }}
 
     steps:
       - name: 检出代码
