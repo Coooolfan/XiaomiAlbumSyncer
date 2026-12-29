@@ -438,7 +438,10 @@ watch(
   <Dialog
     v-model:visible="visibleProxy"
     modal
-    :class="['transition-all duration-300', activeHelp ? 'w-full sm:w-250' : 'w-full sm:w-130']"
+    :class="[
+      'transition-all duration-300',
+      activeHelp ? 'w-full sm:w-130 lg:w-250' : 'w-full sm:w-130',
+    ]"
   >
     <template #header>
       <div class="flex items-center gap-3 min-w-0">
@@ -463,8 +466,8 @@ watch(
       </div>
     </template>
 
-    <div class="flex gap-8 items-stretch max-h-[65vh]">
-      <div class="flex-1 min-w-0 overflow-x-hidden overflow-y-auto pr-1">
+    <div class="flex gap-8 items-stretch sm:max-h-[65vh]">
+      <div class="flex-1 min-w-0 overflow-x-hidden sm:overflow-y-auto sm:pr-1">
         <Transition :name="slideDir" mode="out-in">
           <!-- 基本信息 -->
           <div v-if="step === 'basic'" key="basic" class="space-y-4 pt-2">
@@ -560,7 +563,7 @@ watch(
               </Message>
             </div>
 
-            <div class="grid grid-cols-3 gap-4">
+            <div class="grid grid-cols-3 gap-2 sm:gap-4">
               <div
                 v-for="field in downloadToggles"
                 :key="field"
@@ -753,7 +756,10 @@ watch(
                   />
                 </div>
               </div>
-              <div v-if="isFnos && !useExpressionPath" class="flex items-center gap-2">
+              <div
+                v-if="isFnos && !useExpressionPath"
+                class="flex flex-col gap-2 sm:flex-row sm:items-center"
+              >
                 <button
                   type="button"
                   :title="form.config.targetPath || undefined"
@@ -762,7 +768,7 @@ watch(
                 >
                   <i class="pi pi-folder shrink-0 text-slate-500 dark:text-slate-400" />
                   <span
-                    class="min-w-0 flex-1 truncate"
+                    class="min-w-0 flex-1 break-all sm:truncate"
                     :class="
                       fnosDisplayPath
                         ? 'text-slate-800 dark:text-slate-100'
@@ -778,7 +784,7 @@ watch(
                   severity="secondary"
                   outlined
                   size="small"
-                  class="shrink-0"
+                  class="w-full shrink-0 sm:w-auto"
                   :loading="fnosPickingFolder"
                   @click="handleFnosPickFolder"
                 />
@@ -908,7 +914,7 @@ watch(
                   {{ t('cronform.concurrency.warning') }}
                 </div>
 
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div v-for="field in concurrencyFields" :key="field.key" class="space-y-2">
                     <label
                       class="block text-[13px] font-medium text-slate-500 dark:text-slate-400"
@@ -957,7 +963,7 @@ watch(
     </div>
 
     <template #footer>
-      <div class="flex items-center w-full mt-4">
+      <div class="flex items-center w-full sm:mt-2">
         <Button
           v-if="stepIndex > 0"
           :label="t('common.action.back')"

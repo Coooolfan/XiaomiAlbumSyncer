@@ -333,44 +333,101 @@ function confirmDelete(account: Account) {
       {{ t('tokens.account.insecureWarning') }}
     </div>
 
-    <DataTable :value="accounts" :loading="loading" size="small" class="text-sm">
-      <template #empty>{{ t('tokens.account.empty') }}</template>
-      <Column field="nickname" :header="t('tokens.account.nickname')"></Column>
-      <Column field="userId" :header="t('tokens.account.userId')"></Column>
-      <Column :header="t('tokens.account.provider')">
-        <template #body="{ data }">
-          <ProviderTag :provider="data.provider" full-name />
-        </template>
-      </Column>
-      <Column :header="t('tokens.account.authStatus')">
-        <template #body="{ data }">
-          <Tag
-            :value="t(`tokens.account.authStates.${data.authState}`)"
-            :severity="authStateSeverity[data.authState] ?? 'secondary'"
-          />
-        </template>
-      </Column>
-      <Column :header="t('tokens.table.actions')" :style="{ width: '10rem' }">
-        <template #body="slotProps">
-          <div class="flex gap-2">
-            <Button
-              icon="pi pi-pencil"
-              text
-              rounded
-              severity="secondary"
-              @click="openEditDialog(slotProps.data)"
-            />
-            <Button
-              icon="pi pi-trash"
-              text
-              rounded
-              severity="danger"
-              @click="confirmDelete(slotProps.data)"
+    <div class="sm:hidden">
+      <div v-if="loading" class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+        <i class="pi pi-spin pi-spinner mr-2"></i>
+      </div>
+      <div
+        v-else-if="accounts.length === 0"
+        class="py-6 text-center text-sm text-slate-500 dark:text-slate-400"
+      >
+        {{ t('tokens.account.empty') }}
+      </div>
+      <div v-else class="space-y-2.5">
+        <div
+          v-for="item in accounts"
+          :key="item.id"
+          class="rounded-xl border border-slate-200/80 bg-white/70 p-3 dark:border-slate-700/80 dark:bg-slate-900/50"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                {{ item.nickname }}
+              </div>
+              <div class="mt-0.5 truncate font-mono text-xs text-slate-500 dark:text-slate-400">
+                {{ item.userId }}
+              </div>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              <Button
+                icon="pi pi-pencil"
+                text
+                rounded
+                size="small"
+                severity="secondary"
+                @click="openEditDialog(item)"
+              />
+              <Button
+                icon="pi pi-trash"
+                text
+                rounded
+                size="small"
+                severity="danger"
+                @click="confirmDelete(item)"
+              />
+            </div>
+          </div>
+          <div class="mt-2.5 flex flex-wrap items-center gap-2">
+            <ProviderTag :provider="item.provider" full-name />
+            <Tag
+              :value="t(`tokens.account.authStates.${item.authState}`)"
+              :severity="authStateSeverity[item.authState] ?? 'secondary'"
             />
           </div>
-        </template>
-      </Column>
-    </DataTable>
+        </div>
+      </div>
+    </div>
+
+    <div class="hidden w-full overflow-x-auto sm:block">
+      <DataTable :value="accounts" :loading="loading" size="small" class="text-sm">
+        <template #empty>{{ t('tokens.account.empty') }}</template>
+        <Column field="nickname" :header="t('tokens.account.nickname')"></Column>
+        <Column field="userId" :header="t('tokens.account.userId')"></Column>
+        <Column :header="t('tokens.account.provider')">
+          <template #body="{ data }">
+            <ProviderTag :provider="data.provider" full-name />
+          </template>
+        </Column>
+        <Column :header="t('tokens.account.authStatus')">
+          <template #body="{ data }">
+            <Tag
+              :value="t(`tokens.account.authStates.${data.authState}`)"
+              :severity="authStateSeverity[data.authState] ?? 'secondary'"
+            />
+          </template>
+        </Column>
+        <Column :header="t('tokens.table.actions')" :style="{ width: '10rem' }">
+          <template #body="slotProps">
+            <div class="flex gap-2">
+              <Button
+                icon="pi pi-pencil"
+                text
+                rounded
+                severity="secondary"
+                @click="openEditDialog(slotProps.data)"
+              />
+              <Button
+                icon="pi pi-trash"
+                text
+                rounded
+                severity="danger"
+                @click="confirmDelete(slotProps.data)"
+              />
+            </div>
+          </template>
+        </Column>
+      </DataTable>
+    </div>
   </SettingSection>
 
   <!-- 添加/编辑 弹窗 -->
@@ -466,7 +523,7 @@ function confirmDelete(account: Account) {
 
         <!-- PassToken 表单 -->
         <div v-else key="manual" class="flex flex-col gap-4 pt-2">
-          <div class="flex gap-3">
+          <div class="flex flex-col gap-3 sm:flex-row">
             <div class="flex-1">
               <label class="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{{
                 t('tokens.account.userId')
@@ -516,7 +573,7 @@ function confirmDelete(account: Account) {
     </div>
 
     <template #footer>
-      <div class="flex items-center w-full mt-4">
+      <div class="flex items-center w-full sm:mt-2">
         <Button
           v-if="!isEditMode && dialogStep !== 'provider'"
           :label="t('common.action.back')"

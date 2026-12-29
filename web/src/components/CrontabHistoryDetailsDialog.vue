@@ -6,6 +6,7 @@ import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import Dialog from 'primevue/dialog'
+import Paginator from 'primevue/paginator'
 import Tag from 'primevue/tag'
 import type { CrontabDto, CrontabHistoryDetailDto } from '@/__generated/model/dto'
 import { usePlatformStore } from '@/stores/platform'
@@ -56,10 +57,7 @@ const dialogStyle = computed(() =>
         height: '100vh',
         maxHeight: '100vh',
       }
-    : {
-        width: '95vw',
-        maxWidth: '72rem',
-      },
+    : undefined,
 )
 const dialogPt = computed(() => ({
   root: {
@@ -147,6 +145,7 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
     v-model:visible="visibleProxy"
     modal
     maximizable
+    :class="maximized ? '' : 'w-full sm:w-[95vw] sm:max-w-6xl'"
     :style="dialogStyle"
     :pt="dialogPt"
     :header="t('schedule.details.title')"
@@ -193,7 +192,98 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
         </div>
       </div>
 
-      <div class="min-h-0 flex-1">
+      <div class="min-h-0 flex-1 md:overflow-hidden">
+        <!-- Mobile card list -->
+        <div class="flex flex-col gap-3 md:hidden">
+          <div
+            v-if="loading && rows.length === 0"
+            class="py-8 text-center text-sm text-slate-500 dark:text-slate-400"
+          >
+            <i class="pi pi-spin pi-spinner mr-2" />
+            {{ t('common.status.loading') }}
+          </div>
+          <div
+            v-else-if="rows.length === 0"
+            class="py-6 text-center text-sm text-slate-500 dark:text-slate-400"
+          >
+            {{ error ? t('schedule.details.loadFailedRetry') : t('schedule.details.empty') }}
+          </div>
+          <div
+            v-for="item in rows"
+            :key="item.id"
+            class="rounded-lg border border-slate-200/80 bg-white/80 p-3 space-y-2 dark:border-slate-700/70 dark:bg-slate-900/50"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">
+                  {{ resolveAlbumName(item) }}
+                </div>
+                <div class="font-mono text-xs text-slate-500 dark:text-slate-400">
+                  {{ resolveAssetId(item) }} · {{ formatTime(item.downloadTime) }}
+                </div>
+              </div>
+              <Button
+                v-if="isFnos && item.filePath"
+                icon="pi pi-folder-open"
+                severity="secondary"
+                text
+                rounded
+                size="small"
+                class="shrink-0 !h-7 !w-7"
+                :aria-label="t('schedule.details.openInFileManager')"
+                @click="openParentInFileManager(item.filePath)"
+              />
+            </div>
+
+            <div
+              v-if="item.filePath"
+              class="rounded bg-slate-50 px-2 py-1.5 font-mono text-xs text-slate-600 break-all dark:bg-slate-800/60 dark:text-slate-300"
+            >
+              {{ item.filePath }}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <Tag
+                class="!text-xs"
+                :severity="resolveStepStatus(item.downloadCompleted).severity"
+                :value="`${t('schedule.details.colDownload')}: ${resolveStepStatus(item.downloadCompleted).label}`"
+              />
+              <Tag
+                class="!text-xs"
+                :severity="resolveStepStatus(item.sha1Verified).severity"
+                :value="`SHA1: ${resolveStepStatus(item.sha1Verified).label}`"
+              />
+              <Tag
+                class="!text-xs"
+                :severity="resolveStepStatus(item.exifFilled).severity"
+                :value="`EXIF: ${resolveStepStatus(item.exifFilled).label}`"
+              />
+              <Tag
+                class="!text-xs"
+                :severity="resolveStepStatus(item.fsTimeUpdated).severity"
+                :value="`${t('schedule.details.colFsTime')}: ${resolveStepStatus(item.fsTimeUpdated).label}`"
+              />
+            </div>
+
+            <div
+              v-if="item.message?.trim()"
+              class="text-xs text-slate-600 dark:text-slate-300 break-words"
+            >
+              {{ item.message.trim() }}
+            </div>
+          </div>
+
+          <Paginator
+            v-if="totalRowCount > pageSize"
+            :rows="pageSize"
+            :first="first"
+            :total-records="totalRowCount"
+            template="PrevPageLink PageLinks NextPageLink"
+            @page="handlePage"
+          />
+        </div>
+
+        <!-- Desktop DataTable -->
         <DataTable
           :value="rows"
           :loading="loading"
@@ -206,7 +296,7 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
           scroll-height="flex"
           removable-sort
           size="small"
-          class="h-full text-sm"
+          class="hidden h-full text-sm md:block"
           @page="handlePage"
         >
           <template #empty>

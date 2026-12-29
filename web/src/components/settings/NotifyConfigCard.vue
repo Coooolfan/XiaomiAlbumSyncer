@@ -546,6 +546,7 @@ onMounted(() => {
             optionLabel="label"
             optionValue="value"
             :allowEmpty="false"
+            class="w-full sm:w-auto"
           />
         </div>
 
@@ -765,16 +766,6 @@ onMounted(() => {
             :placeholder="t('notify.dialog.passTokenExpiredPlaceholder')"
           />
         </div>
-
-        <div class="flex items-center justify-end gap-2 pt-2">
-          <Button
-            :label="t('common.action.cancel')"
-            severity="secondary"
-            text
-            @click="editing = false"
-          />
-          <Button :label="t('common.action.save')" :loading="saving" @click="saveNotifyConfig" />
-        </div>
       </div>
 
       <div
@@ -791,9 +782,11 @@ onMounted(() => {
               <div
                 v-for="item in group.items"
                 :key="item.token"
-                class="flex items-start justify-between gap-3"
+                class="flex flex-wrap items-start justify-between gap-x-3 gap-y-0.5"
               >
-                <span class="font-mono text-slate-700 dark:text-slate-200">{{ item.token }}</span>
+                <span class="min-w-0 break-all font-mono text-slate-700 dark:text-slate-200">{{
+                  item.token
+                }}</span>
                 <span class="text-slate-500 dark:text-slate-400">{{ item.description }}</span>
               </div>
             </div>
@@ -836,7 +829,7 @@ onMounted(() => {
                 >
                   {{ t('notify.preview.none') }}
                 </div>
-                <div v-for="[key, value] in previewHeaders" :key="key" class="font-mono">
+                <div v-for="[key, value] in previewHeaders" :key="key" class="break-all font-mono">
                   <span class="text-slate-500 dark:text-slate-400">{{ key }}</span>:
                   <span class="text-slate-700 dark:text-slate-200">{{
                     value || t('common.status.empty')
@@ -855,5 +848,17 @@ onMounted(() => {
         </div>
       </div>
     </div>
+
+    <template #footer>
+      <div class="flex items-center justify-end gap-2 w-full">
+        <Button
+          :label="t('common.action.cancel')"
+          severity="secondary"
+          text
+          @click="editing = false"
+        />
+        <Button :label="t('common.action.save')" :loading="saving" @click="saveNotifyConfig" />
+      </div>
+    </template>
   </Dialog>
 </template>
