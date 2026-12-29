@@ -3,14 +3,24 @@
     "stepTitle": "卸载选项",
     "items": [
       {
-        "type": "switch",
-        "field": "wizard_delete_appdata",
-        "label": "同时删除应用数据库与日志",
-        "initValue": false
+        "type": "tips",
+        "helpText": "删除应用数据会清空已保存的云账号配置、计划任务与同步记录，不会删除已下载到本地的相册与录音文件。"
       },
       {
-        "type": "tips",
-        "helpText": "开启后将删除已保存的云账号配置、计划任务与同步记录（不会删除已下载到本地的相册与录音文件）。默认关闭以方便重装后保留数据。"
+        "type": "radio",
+        "field": "wizard_delete_appdata",
+        "label": "应用数据",
+        "initValue": "false",
+        "options": [
+          {
+            "label": "保留应用数据（推荐，重装后可继续使用）",
+            "value": "false"
+          },
+          {
+            "label": "同时删除应用数据库与日志",
+            "value": "true"
+          }
+        ]
       }
     ]
   }
