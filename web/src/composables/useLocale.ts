@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { usePreferencesStore } from '@/stores/preferences'
 import { i18n, primevueLocales } from '@/i18n'
 import router from '@/router'
+import { syncFnosWindowTitle } from '@/utils/fnosBridge'
 
 export function useLocale() {
   const { locale } = storeToRefs(usePreferencesStore())
@@ -22,7 +23,9 @@ export function useLocale() {
       } as typeof primevue.config.locale
       const titleKey = router.currentRoute.value.meta?.titleKey
       if (typeof titleKey === 'string') {
-        document.title = i18n.global.t(titleKey)
+        const title = i18n.global.t(titleKey)
+        document.title = title
+        syncFnosWindowTitle(title)
       }
     },
     { immediate: true },

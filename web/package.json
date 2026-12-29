@@ -27,6 +27,7 @@
     "@primeuix/themes": "2.0.3",
     "@simplewebauthn/browser": "^14.2.0",
     "@tailwindcss/vite": "^4.3.5",
+    "@trimjs/web-app": "^0.7.0",
     "@vue/devtools-api": "^8.2.1",
     "ogl": "^1.0.11",
     "pinia": "^4.1.1",

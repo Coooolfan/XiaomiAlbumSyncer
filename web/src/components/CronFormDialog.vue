@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { storeToRefs } from 'pinia'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
@@ -15,11 +16,21 @@ import Panel from 'primevue/panel'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import Tag from 'primevue/tag'
+import { useToast } from 'primevue/usetoast'
 import ProviderTag from '@/components/ProviderTag.vue'
 import ExpressionPathHelp from '@/components/ExpressionPathHelp.vue'
 import OptionCard from '@/components/OptionCard.vue'
 import CronHelp from '@/components/CronHelp.vue'
 import CronExpressionBuilder from '@/components/CronExpressionBuilder.vue'
+import { api } from '@/ApiInstance'
+import { usePlatformStore } from '@/stores/platform'
+import {
+  authorizeFnosSharedFolder,
+  isPathWithinAuthorizedFolders,
+  normalizePosixPath,
+  openFnosAppSetting,
+  pickFnosSharedFolder,
+} from '@/utils/fnosBridge'
 import { parseCron } from '@/utils/cronBuilder'
 import { DEFAULT_DOWNLOAD_PATH } from '@/utils/crontabForm'
 import type { CloudProvider, CrontabSyncMode } from '@/__generated/model/enums'
@@ -44,7 +55,9 @@ const emit = defineEmits<{
   (e: 'submit'): void
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const toast = useToast()
+const { isFnos } = storeToRefs(usePlatformStore())
 
 const visibleProxy = computed({
   get: () => props.visible,
@@ -168,6 +181,161 @@ watch(formErrors, (errors) => {
 // 仅切换路径输入的提示和帮助内容，提交时由 targetPath 本身是否含插值决定
 const useExpressionPath = ref(false)
 
+// fnOS 共享目录授权状态与语义化路径（仅 isFnos 为 true 时启用）
+const fnosSharedFolders = ref<string[]>([])
+const fnosSharedFoldersLoaded = ref(false)
+const fnosPickingFolder = ref(false)
+const fnosAuthorizingFolder = ref(false)
+const fnosSemanticPath = ref<string | null>(null)
+let fnosConvertTimer: number | undefined
+let fnosConvertSeq = 0
+
+const fnosFixedPathUnauthorized = computed(() => {
+  if (!isFnos.value || !fnosSharedFoldersLoaded.value || useExpressionPath.value) return false
+  const rawPath = form.value.config.targetPath.trim()
+  if (!rawPath || !rawPath.startsWith('/') || rawPath.includes('${')) return false
+  return !isPathWithinAuthorizedFolders(rawPath, fnosSharedFolders.value)
+})
+
+async function refreshFnosSharedFolders() {
+  if (!isFnos.value) return
+  try {
+    const resp = await api.fnosController.getSharedFolders()
+    fnosSharedFolders.value = [...resp.paths]
+    fnosSharedFoldersLoaded.value = resp.available || resp.paths.length > 0
+  } catch (error) {
+    console.warn('获取飞牛共享授权目录失败:', error)
+    fnosSharedFoldersLoaded.value = false
+  }
+}
+
+function clearFnosConvertTimer() {
+  if (fnosConvertTimer !== undefined) {
+    window.clearTimeout(fnosConvertTimer)
+    fnosConvertTimer = undefined
+  }
+}
+
+function scheduleFnosPathConvert() {
+  clearFnosConvertTimer()
+  fnosConvertSeq += 1
+
+  if (!isFnos.value || !props.visible || useExpressionPath.value) {
+    fnosSemanticPath.value = null
+    return
+  }
+
+  const rawPath = form.value.config.targetPath.trim()
+  if (!rawPath || !rawPath.startsWith('/') || rawPath.includes('${')) {
+    fnosSemanticPath.value = null
+    return
+  }
+
+  const normalized = normalizePosixPath(rawPath)
+  const reqSeq = fnosConvertSeq
+  fnosConvertTimer = window.setTimeout(async () => {
+    try {
+      const resp = await api.fnosController.convertPaths({
+        body: { paths: [normalized], language: locale.value },
+      })
+      if (reqSeq !== fnosConvertSeq) return
+      const matched = resp.items.find((item) => item.path === normalized) ?? resp.items[0]
+      fnosSemanticPath.value = matched?.semanticPath ?? null
+    } catch {
+      if (reqSeq === fnosConvertSeq) fnosSemanticPath.value = null
+    }
+  }, 250)
+}
+
+async function handleFnosPickFolder() {
+  if (!isFnos.value || fnosPickingFolder.value) return
+  fnosPickingFolder.value = true
+  try {
+    const result = await pickFnosSharedFolder()
+    if (result.status === 'success' && result.paths[0]) {
+      form.value.config = { ...form.value.config, targetPath: result.paths[0] }
+      await refreshFnosSharedFolders()
+      scheduleFnosPathConvert()
+    } else if (result.status === 'error') {
+      toast.add({
+        severity: 'error',
+        summary: t('cronform.fnos.authFailed'),
+        detail: result.error || t('cronform.fnos.authFailedDetail'),
+        life: 3000,
+      })
+    }
+  } finally {
+    fnosPickingFolder.value = false
+  }
+}
+
+async function handleFnosReauthorizePath() {
+  const rawPath = form.value.config.targetPath.trim()
+  if (!isFnos.value || !rawPath || fnosAuthorizingFolder.value) return
+  fnosAuthorizingFolder.value = true
+  try {
+    const result = await authorizeFnosSharedFolder(normalizePosixPath(rawPath))
+    await refreshFnosSharedFolders()
+    if (result.status === 'success') {
+      toast.add({
+        severity: 'success',
+        summary: t('cronform.fnos.authSuccess'),
+        life: 2500,
+      })
+    } else if (result.status === 'error') {
+      toast.add({
+        severity: 'error',
+        summary: t('cronform.fnos.authFailed'),
+        detail: result.error || t('cronform.fnos.authFailedDetail'),
+        life: 3000,
+      })
+    }
+  } finally {
+    fnosAuthorizingFolder.value = false
+  }
+}
+
+async function handleFnosAuthorizeParentFolder() {
+  if (!isFnos.value || fnosPickingFolder.value) return
+  fnosPickingFolder.value = true
+  try {
+    const result = await pickFnosSharedFolder()
+    if (result.status === 'success') {
+      await refreshFnosSharedFolders()
+      toast.add({
+        severity: 'success',
+        summary: t('cronform.fnos.parentAuthorized'),
+        life: 2500,
+      })
+    } else if (result.status === 'error') {
+      toast.add({
+        severity: 'error',
+        summary: t('cronform.fnos.authFailed'),
+        detail: result.error || t('cronform.fnos.authFailedDetail'),
+        life: 3000,
+      })
+    }
+  } finally {
+    fnosPickingFolder.value = false
+  }
+}
+
+async function handleFnosOpenAppSetting() {
+  if (!isFnos.value) return
+  await openFnosAppSetting()
+}
+
+watch(
+  [() => form.value.config.targetPath, useExpressionPath, locale, () => props.visible, isFnos],
+  () => {
+    scheduleFnosPathConvert()
+  },
+)
+
+onBeforeUnmount(() => {
+  clearFnosConvertTimer()
+})
+
 const targetPathPlaceholder = computed(() => {
   const base = (props.defaultTargetPath ?? DEFAULT_DOWNLOAD_PATH).replace(/\/+$/, '') || '/'
   const suffix = '/${album}/${fileName}'
@@ -225,9 +393,15 @@ watch(
       slideDir.value = 'slide-left'
       useExpressionPath.value = form.value.config.targetPath.includes('${')
       cronInputMode.value = parseCron(form.value.config.expression) ? 'visual' : 'raw'
+      if (isFnos.value) {
+        void refreshFnosSharedFolders()
+        scheduleFnosPathConvert()
+      }
       return
     }
     activeHelp.value = null
+    clearFnosConvertTimer()
+    fnosSemanticPath.value = null
   },
 )
 </script>
@@ -551,22 +725,95 @@ watch(
                   />
                 </div>
               </div>
-              <InputText
-                v-model="form.config.targetPath"
-                :placeholder="targetPathPlaceholder"
-                class="w-full"
-                @focus="useExpressionPath && openHelp('expression')"
-              />
+              <div class="flex items-center gap-2">
+                <InputText
+                  v-model="form.config.targetPath"
+                  :placeholder="targetPathPlaceholder"
+                  class="min-w-0 flex-1"
+                  @focus="useExpressionPath && openHelp('expression')"
+                />
+                <Button
+                  v-if="isFnos && !useExpressionPath"
+                  :label="t('cronform.fnos.pickFolder')"
+                  icon="pi pi-folder-open"
+                  severity="secondary"
+                  outlined
+                  size="small"
+                  class="shrink-0"
+                  :loading="fnosPickingFolder"
+                  @click="handleFnosPickFolder"
+                />
+              </div>
+              <div
+                v-if="isFnos && !useExpressionPath && fnosSemanticPath"
+                class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400"
+              >
+                <i class="pi pi-folder text-[11px]" />
+                <span class="break-all">{{ fnosSemanticPath }}</span>
+              </div>
               <div v-if="formErrors.targetPath" class="text-[13px] text-red-600">
                 {{ formErrors.targetPath }}
               </div>
               <div class="text-[13px] text-slate-500 dark:text-slate-400">
                 {{
                   useExpressionPath
-                    ? t('cronform.field.targetPathExpressionHint')
-                    : t('cronform.field.targetPathHint')
+                    ? isFnos
+                      ? t('cronform.fnos.targetPathExpressionHint')
+                      : t('cronform.field.targetPathExpressionHint')
+                    : isFnos
+                      ? t('cronform.fnos.targetPathHint')
+                      : t('cronform.field.targetPathHint')
                 }}
               </div>
+              <Message
+                v-if="fnosFixedPathUnauthorized"
+                severity="warn"
+                variant="simple"
+                icon="pi pi-exclamation-triangle"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                  <span>{{ t('cronform.fnos.pathUnauthorizedWarning') }}</span>
+                  <Button
+                    :label="t('cronform.fnos.reauthorize')"
+                    icon="pi pi-lock-open"
+                    severity="warn"
+                    text
+                    size="small"
+                    class="shrink-0 !py-0.5"
+                    :loading="fnosAuthorizingFolder"
+                    @click="handleFnosReauthorizePath"
+                  />
+                </div>
+              </Message>
+              <Message
+                v-if="isFnos && useExpressionPath"
+                severity="info"
+                variant="simple"
+                icon="pi pi-info-circle"
+              >
+                <div class="space-y-2 text-[13px]">
+                  <div>{{ t('cronform.fnos.expressionAuthHint') }}</div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <Button
+                      :label="t('cronform.fnos.authorizeParentFolder')"
+                      icon="pi pi-folder-plus"
+                      severity="secondary"
+                      outlined
+                      size="small"
+                      :loading="fnosPickingFolder"
+                      @click="handleFnosAuthorizeParentFolder"
+                    />
+                    <Button
+                      :label="t('cronform.fnos.openAppSetting')"
+                      icon="pi pi-cog"
+                      severity="secondary"
+                      text
+                      size="small"
+                      @click="handleFnosOpenAppSetting"
+                    />
+                  </div>
+                </div>
+              </Message>
               <Message
                 v-if="props.targetPathMountWarning"
                 severity="warn"

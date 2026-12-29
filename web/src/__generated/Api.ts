@@ -4,6 +4,7 @@ import {
     AssetController,
     AuthController,
     CrontabController,
+    FnosController,
     ICloudController,
     McpTokenController,
     OidcController,
@@ -23,6 +24,8 @@ export class Api {
     readonly authController: AuthController
 
     readonly crontabController: CrontabController
+
+    readonly fnosController: FnosController
 
     readonly icloudController: ICloudController
 
@@ -45,6 +48,7 @@ export class Api {
         this.assetController = new AssetController(executor);
         this.authController = new AuthController(executor);
         this.crontabController = new CrontabController(executor);
+        this.fnosController = new FnosController(executor);
         this.icloudController = new ICloudController(executor);
         this.mcpTokenController = new McpTokenController(executor);
         this.oidcController = new OidcController(executor);

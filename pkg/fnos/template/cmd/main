@@ -44,8 +44,13 @@ start_process() {
     (
         cd "${TRIM_PKGVAR}" || exit 1
         export PATH="${TRIM_APPDEST}/exiftool:${PATH}"
-        export SERVER_PORT="${TRIM_SERVICE_PORT:-8232}"
+        export APP_PLATFORM="fnos"
+        export SERVER_CONTEXT_PATH="/app/com-coooolfan-xas"
+        export SERVER_UNIX_SOCKET="${TRIM_APPDEST}/app.sock"
         export APP_DB_PATH="${TRIM_PKGVAR}/db/xiaomialbumsyncer.db"
+        if [ -n "${TRIM_SYS_TIMEZONE:-}" ]; then
+            export TZ="${TRIM_SYS_TIMEZONE}"
+        fi
         if [ -n "${TRIM_PKGTMP:-}" ]; then
             export TMPDIR="${TRIM_PKGTMP}"
         fi
@@ -84,7 +89,7 @@ stop_process() {
     local i
     for i in $(seq 1 15); do
         if ! check_process "${pid}"; then
-            rm -f "${PID_FILE}"
+            rm -f "${PID_FILE}" "${TRIM_APPDEST}/app.sock"
             return 0
         fi
         sleep 1
@@ -92,7 +97,7 @@ stop_process() {
 
     kill -KILL "${pid}" 2>/dev/null
     sleep 1
-    rm -f "${PID_FILE}"
+    rm -f "${PID_FILE}" "${TRIM_APPDEST}/app.sock"
     return 0
 }
 

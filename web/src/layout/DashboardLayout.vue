@@ -2,19 +2,25 @@
 import { ref, onMounted, computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { api } from '../ApiInstance'
+import { storeToRefs } from 'pinia'
+import { api, BASE_URL } from '../ApiInstance'
 import { useSystemConfigStore } from '@/stores/systemConfig'
+import { usePlatformStore } from '@/stores/platform'
 import type { SystemInfoResponse } from '@/__generated/model/static'
 import {
   DEFAULT_SETTING_SECTION,
-  SETTING_SECTION_GROUPS,
-  SETTING_SECTION_KEYS,
+  getVisibleSettingSectionGroups,
+  getVisibleSettingSectionKeys,
 } from '@/utils/settingSections'
+import { openExternalUrl } from '@/utils/fnosBridge'
 
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const systemConfigStore = useSystemConfigStore()
+const platformStore = usePlatformStore()
+const { gatewayAuth, isFnos } = storeToRefs(platformStore)
+const logoUrl = `${import.meta.env.BASE_URL}logo.avif`
 const loggingOut = ref(false)
 const systemInfo = ref<SystemInfoResponse | null>(null)
 const footerViewport = ref<HTMLElement | null>(null)
@@ -49,9 +55,16 @@ const navItems = computed(() => [
 
 const isSettingsRoute = computed(() => isActive('/dashboard/setting'))
 
+const visibleSettingGroups = computed(() =>
+  getVisibleSettingSectionGroups(gatewayAuth.value, isFnos.value),
+)
+const visibleSettingKeys = computed(() =>
+  getVisibleSettingSectionKeys(gatewayAuth.value, isFnos.value),
+)
+
 const activeSettingSection = computed(() => {
   const key = String(route.query.section ?? '')
-  return SETTING_SECTION_KEYS.has(key) ? key : DEFAULT_SETTING_SECTION
+  return visibleSettingKeys.value.has(key) ? key : DEFAULT_SETTING_SECTION
 })
 
 function selectSettingSection(key: string) {
@@ -66,6 +79,7 @@ onMounted(async () => {
   })
   try {
     systemInfo.value = await api.systemConfigController.getSystemInfo()
+    platformStore.applyPlatformInfo(systemInfo.value)
   } catch (error) {
     console.error('Failed to load system info:', error)
   }
@@ -93,8 +107,14 @@ async function logout() {
     console.error('Failed to log out:', error)
   } finally {
     loggingOut.value = false
-    window.location.href = '/'
+    window.location.href = `${BASE_URL}/`
   }
+}
+
+function handleExternalLink(event: MouseEvent, url: string) {
+  if (!isFnos.value) return
+  event.preventDefault()
+  void openExternalUrl(url)
 }
 
 const versionTag = computed(() => {
@@ -119,7 +139,7 @@ const runtimeLabel = computed(() => {
     >
       <div class="flex items-center gap-2.5 px-4 pt-5 pb-4">
         <div class="h-[30px] w-[30px] shrink-0">
-          <img src="/logo.avif" alt="Logo" class="h-full w-full object-contain" />
+          <img :src="logoUrl" alt="Logo" class="h-full w-full object-contain" />
         </div>
         <div
           class="truncate text-[15px] font-semibold tracking-tight text-slate-800 dark:text-slate-100"
@@ -144,7 +164,7 @@ const runtimeLabel = computed(() => {
               v-if="item.to === '/dashboard/setting' && isSettingsRoute"
               class="mb-2.5 mt-0.5 space-y-3 border-l border-slate-200/70 pl-3 dark:border-slate-700/60"
             >
-              <div v-for="group in SETTING_SECTION_GROUPS" :key="group.labelKey">
+              <div v-for="group in visibleSettingGroups" :key="group.labelKey">
                 <div class="px-2.5 pb-1.5 text-xs text-slate-500 dark:text-slate-400">
                   {{ t(group.labelKey) }}
                 </div>
@@ -171,7 +191,7 @@ const runtimeLabel = computed(() => {
         </div>
       </nav>
 
-      <div class="px-3 pb-2">
+      <div v-if="!gatewayAuth" class="px-3 pb-2">
         <button
           type="button"
           class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[14px] text-slate-600 dark:text-slate-400 transition-colors hover:bg-slate-200/50 hover:text-slate-900 dark:hover:bg-slate-800/60 dark:hover:text-slate-100 disabled:opacity-50"
@@ -213,8 +233,10 @@ const runtimeLabel = computed(() => {
           <a
             href="https://github.com/coooolfan/xiaomialbumsyncer"
             target="_blank"
+            rel="noopener noreferrer"
             class="ml-auto text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors"
             aria-label="GitHub"
+            @click="handleExternalLink($event, 'https://github.com/coooolfan/xiaomialbumsyncer')"
           >
             <i class="pi pi-github text-[14px]" />
           </a>
@@ -229,7 +251,7 @@ const runtimeLabel = computed(() => {
       >
         <div class="flex items-center justify-between px-4 py-2.5">
           <div class="flex items-center gap-2">
-            <img src="/logo.avif" alt="Logo" class="h-6 w-6 object-contain" />
+            <img :src="logoUrl" alt="Logo" class="h-6 w-6 object-contain" />
             <span class="text-[14px] font-semibold text-slate-800 dark:text-slate-100">XAS</span>
           </div>
           <nav class="flex items-center gap-1">
@@ -247,6 +269,7 @@ const runtimeLabel = computed(() => {
               {{ item.label }}
             </RouterLink>
             <button
+              v-if="!gatewayAuth"
               type="button"
               class="ml-1 rounded-md p-1.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/60 transition-colors"
               :disabled="loggingOut"

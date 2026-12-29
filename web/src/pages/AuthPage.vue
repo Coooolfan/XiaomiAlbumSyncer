@@ -11,6 +11,7 @@ import { storeToRefs } from 'pinia'
 import { api } from '../ApiInstance'
 import { isWebAuthnSupported, authenticateWithPasskey } from '@/utils/passkey'
 import { usePreferencesStore } from '@/stores/preferences'
+import { usePlatformStore } from '@/stores/platform'
 import { formatErrorMessage } from '@/utils/error'
 import type { AppLocale } from '@/i18n'
 import type { AuthMethodsResponse } from '@/__generated/model/static'
@@ -19,6 +20,7 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const { locale } = storeToRefs(usePreferencesStore())
+const platformStore = usePlatformStore()
 
 const languageOptions: Array<{ label: string; value: AppLocale }> = [
   { label: '中文', value: 'zh-CN' },
@@ -34,6 +36,8 @@ const authMethods = ref<AuthMethodsResponse>({
   passkeyAvailable: false,
   oidcAvailable: false,
   oidcDisplayName: 'OIDC',
+  platform: 'standalone',
+  gatewayAuth: false,
 })
 
 const password = ref('')
@@ -95,6 +99,11 @@ async function checkAuthMethods() {
   checkingInit.value = true
   try {
     const resp = await api.authController.getAuthMethods()
+    platformStore.applyPlatformInfo(resp)
+    if (resp.gatewayAuth) {
+      await router.replace('/dashboard/schedule')
+      return
+    }
     authMethods.value = { ...resp, oidcDisplayName: resp.oidcDisplayName || 'OIDC' }
     if (resp.init) {
       webAuthnSupported.value = isWebAuthnSupported()

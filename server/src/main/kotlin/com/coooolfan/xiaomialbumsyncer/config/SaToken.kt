@@ -14,11 +14,15 @@ class SaToken {
 
     @Bean
     // 避免 cookie 被跨端口共享
-    fun configSaToken(@Inject config: SaTokenConfig) {
+    fun configSaToken(@Inject config: SaTokenConfig, runtimeConfig: AppRuntimeConfig) {
         val randomSuffix = (1..6)
             .map { "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".random() }
             .joinToString("")
         config.tokenName = "XIAOMI-ALBUM-SYNCER-$randomSuffix"
+        val contextPath = runtimeConfig.contextPath
+        if (contextPath != null) {
+            config.cookie.path = "$contextPath/"
+        }
     }
 
     @Bean

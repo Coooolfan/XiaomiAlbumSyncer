@@ -55,11 +55,13 @@ export default {
     description: '界面视觉偏好，保存在本地浏览器',
     theme: '主题',
     themeDesc: '亮色模式使用光束背景，暗色模式使用丝绸背景。',
+    themeDescFnos: '默认跟随飞牛系统主题，也可手动切换。',
     themeSystem: '跟随系统',
     themeLight: '亮色',
     themeDark: '暗色',
     language: '语言',
     languageDesc: '界面显示语言，保存在本地浏览器。',
+    languageDescFnos: '默认跟随飞牛系统语言，也可手动切换。',
     heatmap: '热力图优化展示',
     heatmapDesc:
       '开启后，颜色深度将基于近似上界（95%分位）映射，弱化极端离群值影响；偏好将被本地保存。',
@@ -270,6 +272,7 @@ export default {
       colExif: 'EXIF',
       colFsTime: '文件时间',
       colMessage: '消息',
+      openInFileManager: '在文件管理器中打开所在目录',
     },
     toast: {
       updated: '已更新',
@@ -359,6 +362,22 @@ export default {
         '使用完整的保存路径模板，支持变量占位符。相对路径将从根目录开始解析，建议以 / 开头。',
       albums: '关联相册',
       albumsPlaceholder: '选择相册',
+    },
+    fnos: {
+      pickFolder: '选择目录',
+      reauthorize: '重新授权',
+      targetPathHint: '程序将在此目录下为每个相册创建独立文件夹。',
+      targetPathExpressionHint:
+        '使用完整的绝对保存路径模板，支持变量占位符，请以已授权的目录路径开头。',
+      pathUnauthorizedWarning: '该目录尚未授权给本应用，任务执行时可能因无权限而失败。',
+      expressionAuthHint:
+        '路径模板在编辑期无法预判最终落盘目录，请确保模板展开后的公共根目录已授权给本应用。',
+      authorizeParentFolder: '授权父目录',
+      openAppSetting: '前往应用设置',
+      authSuccess: '目录授权成功',
+      parentAuthorized: '父目录授权成功',
+      authFailed: '目录授权失败',
+      authFailedDetail: '请确认当前为管理员账号，或在飞牛应用设置中手动授权目录。',
     },
     builder: {
       modeVisual: '可视化',
@@ -545,6 +564,7 @@ export default {
         albumMonth: '按相册与月份归档',
         typeDate: '按类型与拍摄日期归档',
         audioKeepName: '音频文件保持原名 (相对路径)',
+        audioKeepNameFnos: '音频文件保持原名',
       },
     },
   },
@@ -555,6 +575,7 @@ export default {
       exifToolPathPlaceholder: '输入 exiftool 可执行文件路径',
       exifToolPathHint:
         '如果您使用 Docker 部署此项目，请不要改动此配置。如果您使用其他方式部署此项目，请输入 exiftool 可执行文件路径。',
+      exifToolPathHintFnos: '飞牛应用包已内置 ExifTool，保持默认配置即可，通常无需修改。',
       fetchFailedDetail: '无法获取系统配置',
       pathRequired: '请输入 exiftool 路径',
       saved: '系统配置已保存',

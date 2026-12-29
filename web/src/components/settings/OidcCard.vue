@@ -13,7 +13,7 @@ import AuthMethodSwitch from '@/components/settings/AuthMethodSwitch.vue'
 import RenameDialog from '@/components/settings/RenameDialog.vue'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
-import { api } from '@/ApiInstance'
+import { api, BASE_URL } from '@/ApiInstance'
 import { formatDateTime } from '@/utils/date'
 import { formatErrorMessage } from '@/utils/error'
 import type {
@@ -29,7 +29,7 @@ const toast = useToast()
 const confirm = useConfirm()
 
 const isInsecureContext = typeof window !== 'undefined' && !window.isSecureContext
-const defaultCallbackUrl = `${window.location.origin}/api/oidc/callback`
+const defaultCallbackUrl = `${window.location.origin}${BASE_URL}/api/oidc/callback`
 
 const loading = ref(false)
 const savingConfig = ref(false)

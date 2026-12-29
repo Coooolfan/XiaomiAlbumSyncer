@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Authorization Callback</title>
+  </head>
+  <body>
+    <script>
+      (function () {
+        try {
+          if (window.opener && !window.opener.closed) {
+            window.opener.postMessage(
+              {
+                type: 'xas:fnos-auth-callback',
+                href: window.location.href,
+              },
+              window.location.origin,
+            )
+          }
+        } catch (e) {}
+        try {
+          window.close()
+        } catch (e) {}
+      })()
+    </script>
+  </body>
+</html>

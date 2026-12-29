@@ -891,6 +891,44 @@
       "type": "com.coooolfan.xiaomialbumsyncer.App$Companion"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig",
+      "fields": [
+        {
+          "name": "configuredContextPath"
+        },
+        {
+          "name": "configuredPlatform"
+        },
+        {
+          "name": "configuredUnixSocketPath"
+        }
+      ],
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        },
+        {
+          "name": "logRuntimeConfig",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig$Companion"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.config.ContextPathPrefixFilter",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig"
+          ]
+        }
+      ]
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.config.DataSource",
       "allDeclaredFields": true,
       "methods": [
@@ -1165,6 +1203,13 @@
           ]
         },
         {
+          "name": "configSaToken",
+          "parameterTypes": [
+            "cn.dev33.satoken.config.SaTokenConfig",
+            "com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig"
+          ]
+        },
+        {
           "name": "corsHandle",
           "parameterTypes": []
         },
@@ -1403,6 +1448,24 @@
           "parameterTypes": []
         }
       ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.config.UnixSocketBridge",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig"
+          ]
+        },
+        {
+          "name": "stop",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.config.UnixSocketBridge$Companion"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.config.XiaomiApiProperties",
@@ -1915,6 +1978,31 @@
       ]
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.controller.FnosController",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig",
+            "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient",
+            "com.coooolfan.xiaomialbumsyncer.service.MountPathService"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.controller.FnosConvertPathsRequest"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.controller.FnosConvertPathsResponse"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.controller.FnosConvertedPathItem"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.controller.FnosSharedFoldersResponse"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.controller.ICloudController",
       "methods": [
         {
@@ -2223,6 +2311,16 @@
           ]
         },
         {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.service.SystemConfigService",
+            "com.coooolfan.xiaomialbumsyncer.service.DebugService",
+            "com.coooolfan.xiaomialbumsyncer.service.MountPathService",
+            "com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig",
+            "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient"
+          ]
+        },
+        {
           "name": "access$getNORMAL_SYSTEM_CONFIG$cp",
           "parameterTypes": []
         },
@@ -2359,11 +2457,19 @@
           "parameterTypes": []
         },
         {
+          "name": "getGatewayAuth",
+          "parameterTypes": []
+        },
+        {
           "name": "getJvmVersion",
           "parameterTypes": []
         },
         {
           "name": "getNativeImage",
+          "parameterTypes": []
+        },
+        {
+          "name": "getPlatform",
           "parameterTypes": []
         }
       ]
@@ -7058,6 +7164,55 @@
       ]
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.AppPlatform"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.AppPlatform$Companion"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosGatewayAuthFilter",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig",
+            "com.coooolfan.xiaomialbumsyncer.config.UnixSocketBridge",
+            "com.coooolfan.xiaomialbumsyncer.service.SystemConfigService"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosGatewayAuthFilter$Companion"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosGatewayAuthGuard"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosGatewayAuthGuard$Companion"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig",
+            "com.fasterxml.jackson.databind.ObjectMapper"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$Companion"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$Companion$HttpResponsePayload"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$envProvider$1"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.service.AlbumsService",
       "allDeclaredFields": true,
       "methods": [
@@ -7264,6 +7419,10 @@
       "type": "com.coooolfan.xiaomialbumsyncer.service.AuthMethodsResponse",
       "methods": [
         {
+          "name": "getGatewayAuth",
+          "parameterTypes": []
+        },
+        {
           "name": "getInit",
           "parameterTypes": []
         },
@@ -7290,6 +7449,10 @@
         {
           "name": "getPasswordForcedByEnv",
           "parameterTypes": []
+        },
+        {
+          "name": "getPlatform",
+          "parameterTypes": []
         }
       ]
     },
@@ -7301,6 +7464,14 @@
           "parameterTypes": [
             "org.babyfish.jimmer.sql.kt.KSqlClient",
             "com.coooolfan.xiaomialbumsyncer.service.SystemConfigService"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "org.babyfish.jimmer.sql.kt.KSqlClient",
+            "com.coooolfan.xiaomialbumsyncer.service.SystemConfigService",
+            "com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig"
           ]
         }
       ]

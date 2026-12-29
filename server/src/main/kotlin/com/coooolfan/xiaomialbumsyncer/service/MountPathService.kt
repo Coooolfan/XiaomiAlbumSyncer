@@ -87,15 +87,33 @@ class MountPathService {
     }
 
 
+    fun resolveTrimAccessiblePaths(env: Map<String, String> = System.getenv()): List<String> {
+        return splitPaths(env["TRIM_DATA_ACCESSIBLE_PATHS"])
+    }
+
     /**
      * 解析默认下载路径
      *
-     * 优先取 TRIM_DATA_ACCESSIBLE_PATHS 的第一个有效路径；
+     * 优先取传入的实时共享授权目录列表；
+     * 其次取 TRIM_DATA_ACCESSIBLE_PATHS 的第一个有效路径；
      * 其次从 TRIM_DATA_SHARE_PATHS 中优先取以 /data 结尾的路径，否则取第一个有效路径；
      * 兜底返回 [DEFAULT_DOWNLOAD_PATH]。
      */
-    fun resolveDefaultDownloadPath(env: Map<String, String> = System.getenv()): String {
-        val accessible = splitPaths(env["TRIM_DATA_ACCESSIBLE_PATHS"])
+    fun resolveDefaultDownloadPath(
+        env: Map<String, String> = System.getenv(),
+        liveSharedFolders: List<String>? = null,
+    ): String {
+        val liveFirst = liveSharedFolders
+            ?.asSequence()
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.map { trimTrailingSlash(it) }
+            ?.firstOrNull()
+        if (liveFirst != null) {
+            return liveFirst
+        }
+
+        val accessible = resolveTrimAccessiblePaths(env)
         if (accessible.isNotEmpty()) {
             return accessible.first()
         }

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import Dialog from 'primevue/dialog'
 import Tag from 'primevue/tag'
 import type { CrontabDto, CrontabHistoryDetailDto } from '@/__generated/model/dto'
+import { usePlatformStore } from '@/stores/platform'
+import { extractParentDirectory, openFnosFileManager } from '@/utils/fnosBridge'
 import { resolveHistoryRunStatus } from '@/utils/historyStatus'
 
 type CrontabHistory = CrontabDto['CrontabController/DEFAULT_CRONTAB']['histories'][number]
@@ -68,6 +71,12 @@ const dialogPt = computed(() => ({
 }))
 
 const { t, locale } = useI18n()
+const { isFnos } = storeToRefs(usePlatformStore())
+
+function openParentInFileManager(filePath: string) {
+  const parentDir = extractParentDirectory(filePath)
+  void openFnosFileManager(parentDir)
+}
 
 const historyStatus = computed(() => {
   const history = props.history
@@ -229,9 +238,23 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
 
           <Column :header="t('schedule.details.colFilePath')" style="min-width: 18rem">
             <template #body="{ data }">
-              <span class="font-mono text-[13px] text-slate-600 dark:text-slate-300 break-all">
-                {{ data.filePath || '-' }}
-              </span>
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono text-[13px] text-slate-600 dark:text-slate-300 break-all">
+                  {{ data.filePath || '-' }}
+                </span>
+                <Button
+                  v-if="isFnos && data.filePath"
+                  icon="pi pi-folder-open"
+                  severity="secondary"
+                  text
+                  rounded
+                  size="small"
+                  class="shrink-0 !h-7 !w-7"
+                  :aria-label="t('schedule.details.openInFileManager')"
+                  v-tooltip.top="t('schedule.details.openInFileManager')"
+                  @click="openParentInFileManager(data.filePath)"
+                />
+              </div>
             </template>
           </Column>
 

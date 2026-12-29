@@ -3,11 +3,22 @@
     "com.coooolfan.xas.Application": {
       "title": "Xiaomi Album Syncer",
       "icon": "images/icon_{0}.png",
-      "type": "url",
-      "protocol": "http",
-      "port": "8232",
-      "url": "/",
-      "allUsers": false
+      "type": "iframe",
+      "protocol": "",
+      "gatewayPrefix": "/app/com-coooolfan-xas",
+      "gatewaySocket": "app.sock",
+      "url": "/app/com-coooolfan-xas",
+      "allUsers": false,
+      "feature": {
+        "app": {
+          "navigationStyle": "default",
+          "navigationBarTextStyle": "auto",
+          "navigationBarBackgroundColor": "auto",
+          "backgroundColor": "auto",
+          "desktopMode": "auto",
+          "hideCopyLink": true
+        }
+      }
     }
   }
 }

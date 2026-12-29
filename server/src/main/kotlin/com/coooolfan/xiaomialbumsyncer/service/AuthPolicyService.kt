@@ -1,6 +1,8 @@
 package com.coooolfan.xiaomialbumsyncer.service
 
+import com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig
 import com.coooolfan.xiaomialbumsyncer.exception.BadRequestException
+import com.coooolfan.xiaomialbumsyncer.platform.AppPlatform
 import com.coooolfan.xiaomialbumsyncer.model.OidcBinding
 import com.coooolfan.xiaomialbumsyncer.model.OidcConfig
 import com.coooolfan.xiaomialbumsyncer.model.PasskeyCredential
@@ -18,8 +20,23 @@ import org.noear.solon.annotation.Managed
 class AuthPolicyService(
     private val sql: KSqlClient,
     private val systemConfigService: SystemConfigService,
+    private val runtimeConfig: AppRuntimeConfig,
 ) {
     fun getAuthMethods(): AuthMethodsResponse {
+        if (runtimeConfig.isGatewayAuth) {
+            return AuthMethodsResponse(
+                init = true,
+                passwordEnabled = false,
+                passwordForcedByEnv = false,
+                passkeyEnabled = false,
+                passkeyAvailable = false,
+                oidcAvailable = false,
+                oidcDisplayName = OidcConfig.DEFAULT_DISPLAY_NAME,
+                platform = runtimeConfig.platform.wireValue,
+                gatewayAuth = true,
+            )
+        }
+
         val forcedByEnv = systemConfigService.isForceAllowPasswordLogin()
         if (!systemConfigService.isInit()) {
             return AuthMethodsResponse(
@@ -30,6 +47,8 @@ class AuthPolicyService(
                 passkeyAvailable = false,
                 oidcAvailable = false,
                 oidcDisplayName = OidcConfig.DEFAULT_DISPLAY_NAME,
+                platform = runtimeConfig.platform.wireValue,
+                gatewayAuth = false,
             )
         }
 
@@ -44,6 +63,8 @@ class AuthPolicyService(
             passkeyAvailable = config.passkeyLoginEnabled && countPasskeys() > 0,
             oidcAvailable = config.oidcLoginEnabled && config.oidcConfig.isConfigured() && matchingOidcBindings > 0,
             oidcDisplayName = config.oidcConfig.displayName.trim().ifEmpty { OidcConfig.DEFAULT_DISPLAY_NAME },
+            platform = runtimeConfig.platform.wireValue,
+            gatewayAuth = false,
         )
     }
 
@@ -148,6 +169,8 @@ data class AuthMethodsResponse(
     val passkeyAvailable: Boolean,
     val oidcAvailable: Boolean,
     val oidcDisplayName: String,
+    val platform: String = AppPlatform.STANDALONE.wireValue,
+    val gatewayAuth: Boolean = false,
 )
 
 data class AuthSettingsResponse(

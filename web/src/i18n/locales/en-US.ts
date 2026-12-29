@@ -57,11 +57,13 @@ const messages: typeof zh = {
     description: 'Visual preferences, stored in this browser',
     theme: 'Theme',
     themeDesc: 'Light mode uses the light-rays background; dark mode uses the silk background.',
+    themeDescFnos: 'Follows fnOS system theme by default; you can also override it here.',
     themeSystem: 'System',
     themeLight: 'Light',
     themeDark: 'Dark',
     language: 'Language',
     languageDesc: 'Interface language, stored in this browser.',
+    languageDescFnos: 'Follows fnOS system language by default; you can also override it here.',
     heatmap: 'Optimized heatmap colors',
     heatmapDesc:
       'When enabled, color depth is mapped against an approximate upper bound (95th percentile) to soften extreme outliers. Saved locally.',
@@ -275,6 +277,7 @@ const messages: typeof zh = {
       colExif: 'EXIF',
       colFsTime: 'File Time',
       colMessage: 'Message',
+      openInFileManager: 'Open folder in File Manager',
     },
     toast: {
       updated: 'Updated',
@@ -365,6 +368,24 @@ const messages: typeof zh = {
         'Use a full save path template with variable placeholders. It is recommended to start with / for an absolute path.',
       albums: 'Linked albums',
       albumsPlaceholder: 'Select albums',
+    },
+    fnos: {
+      pickFolder: 'Choose Folder',
+      reauthorize: 'Re-authorize',
+      targetPathHint: 'A separate subfolder is created under this directory for each album.',
+      targetPathExpressionHint:
+        'Use an absolute save path template with variable placeholders starting with an authorized directory.',
+      pathUnauthorizedWarning:
+        'This folder is not authorized for this app and syncing may fail due to missing permissions.',
+      expressionAuthHint:
+        'The final expanded path cannot be predicted for path templates. Make sure the common root directory is authorized for this app.',
+      authorizeParentFolder: 'Authorize Parent Folder',
+      openAppSetting: 'Open App Settings',
+      authSuccess: 'Folder authorized',
+      parentAuthorized: 'Parent folder authorized',
+      authFailed: 'Folder authorization failed',
+      authFailedDetail:
+        'Make sure you are signed in as an administrator, or grant folder access in fnOS App Settings.',
     },
     builder: {
       modeVisual: 'Visual',
@@ -561,6 +582,7 @@ const messages: typeof zh = {
         albumMonth: 'Archive by album and month',
         typeDate: 'Archive by type and capture date',
         audioKeepName: 'Keep original names for audio files (relative path)',
+        audioKeepNameFnos: 'Keep original names for audio files',
       },
     },
   },
@@ -571,6 +593,8 @@ const messages: typeof zh = {
       exifToolPathPlaceholder: 'Enter the exiftool executable path',
       exifToolPathHint:
         'Do not change this setting if you deployed this project with Docker. Otherwise, enter the path to the exiftool executable.',
+      exifToolPathHintFnos:
+        'ExifTool is bundled with the fnOS app package. Keep the default value unless you need a custom binary.',
       fetchFailedDetail: 'Unable to load system configuration',
       pathRequired: 'Enter the exiftool path',
       saved: 'System configuration saved',

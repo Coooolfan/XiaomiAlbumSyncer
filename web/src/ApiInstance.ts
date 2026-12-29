@@ -1,7 +1,10 @@
 import { Api } from './__generated'
 import { i18n } from '@/i18n'
 
-const BASE_URL = ''
+export const BASE_URL =
+  typeof window !== 'undefined'
+    ? window.location.pathname.replace(/\/index\.html$/, '').replace(/\/+$/, '')
+    : ''
 
 declare global {
   interface Window {
@@ -33,9 +36,9 @@ export const api = new Api(async ({ uri, method, headers, body }) => {
   if (response.status === 401 && !(uri.includes('/api/token') && method.includes('GET'))) {
     if (!unauthorizedHandled) {
       unauthorizedHandled = true
-      document.cookie = 'token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+      document.cookie = `token=; path=${BASE_URL || '/'}; expires=Thu, 01 Jan 1970 00:00:00 GMT`
       window.alert(i18n.global.t('misc.session.expiredRelogin'))
-      window.location.replace('/')
+      window.location.replace(`${BASE_URL}/`)
     }
     throw new Error(i18n.global.t('misc.session.expired'))
   }

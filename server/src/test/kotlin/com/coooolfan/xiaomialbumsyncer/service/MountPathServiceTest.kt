@@ -76,4 +76,16 @@ class MountPathServiceTest {
         )
         assertEquals("/vol1/xas/data", service.resolveDefaultDownloadPath(env))
     }
+
+    @Test
+    fun liveSharedFoldersTakePrecedenceOverEnvPaths() {
+        val env = mapOf(
+            "TRIM_DATA_ACCESSIBLE_PATHS" to "/vol1/old",
+            "TRIM_DATA_SHARE_PATHS" to "/vol1/xas/data"
+        )
+        assertEquals(
+            "/vol2/live-photos",
+            service.resolveDefaultDownloadPath(env, liveSharedFolders = listOf("/vol2/live-photos/"))
+        )
+    }
 }

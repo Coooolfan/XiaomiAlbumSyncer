@@ -1173,6 +1173,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@trimjs/web-app@npm:^0.7.0":
+  version: 0.7.0
+  resolution: "@trimjs/web-app@npm:0.7.0"
+  checksum: 10c0/03e69d41d5178729f1038f00f1fdb76f30b0a367566c6e7e3214b3940a4d1330f622e4f5cf4988e580f3dd611fa0dccd4245efd2360c29d752f644ddfa9619ee
+  languageName: node
+  linkType: hard
+
 "@tsconfig/node24@npm:^24.0.6":
   version: 24.0.6
   resolution: "@tsconfig/node24@npm:24.0.6"
@@ -3969,6 +3976,7 @@ __metadata:
     "@primeuix/themes": "npm:2.0.3"
     "@simplewebauthn/browser": "npm:^14.2.0"
     "@tailwindcss/vite": "npm:^4.3.5"
+    "@trimjs/web-app": "npm:^0.7.0"
     "@tsconfig/node24": "npm:^24.0.6"
     "@types/node": "npm:24.19.5"
     "@vitejs/plugin-vue": "npm:^6.1.2"

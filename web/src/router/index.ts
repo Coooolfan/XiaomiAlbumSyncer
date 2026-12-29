@@ -1,6 +1,8 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { i18n } from '@/i18n'
+import { usePlatformStore } from '@/stores/platform'
+import { syncFnosWindowTitle } from '@/utils/fnosBridge'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -39,9 +41,23 @@ const router = createRouter({
   routes,
 })
 
+router.beforeEach(async (to) => {
+  const platformStore = usePlatformStore()
+  if (!platformStore.loaded) {
+    await platformStore.ensureLoaded()
+  }
+  if (platformStore.gatewayAuth && to.name === 'auth') {
+    return { name: 'dashboard-schedule', replace: true }
+  }
+})
+
 router.afterEach((to) => {
   const titleKey = to.meta?.titleKey
-  if (typeof titleKey === 'string') document.title = i18n.global.t(titleKey)
+  if (typeof titleKey === 'string') {
+    const title = i18n.global.t(titleKey)
+    document.title = title
+    syncFnosWindowTitle(title)
+  }
 })
 
 export default router
