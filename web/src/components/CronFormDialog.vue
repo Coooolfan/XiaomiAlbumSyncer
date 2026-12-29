@@ -190,6 +190,21 @@ const fnosSemanticPath = ref<string | null>(null)
 let fnosConvertTimer: number | undefined
 let fnosConvertSeq = 0
 
+const fnosDisplayPath = computed(() => {
+  if (fnosSemanticPath.value) return fnosSemanticPath.value
+  const rawPath = form.value.config.targetPath.trim()
+  if (!rawPath) return ''
+  if (
+    !props.isEditing &&
+    rawPath === DEFAULT_DOWNLOAD_PATH &&
+    fnosSharedFoldersLoaded.value &&
+    !isPathWithinAuthorizedFolders(rawPath, fnosSharedFolders.value)
+  ) {
+    return ''
+  }
+  return rawPath
+})
+
 const fnosFixedPathUnauthorized = computed(() => {
   if (!isFnos.value || !fnosSharedFoldersLoaded.value || useExpressionPath.value) return false
   const rawPath = form.value.config.targetPath.trim()
@@ -203,6 +218,18 @@ async function refreshFnosSharedFolders() {
     const resp = await api.fnosController.getSharedFolders()
     fnosSharedFolders.value = [...resp.paths]
     fnosSharedFoldersLoaded.value = resp.available || resp.paths.length > 0
+    if (
+      !props.isEditing &&
+      !useExpressionPath.value &&
+      form.value.config.targetPath === DEFAULT_DOWNLOAD_PATH &&
+      fnosSharedFoldersLoaded.value &&
+      !isPathWithinAuthorizedFolders(DEFAULT_DOWNLOAD_PATH, fnosSharedFolders.value)
+    ) {
+      form.value.config = {
+        ...form.value.config,
+        targetPath: fnosSharedFolders.value[0] ?? '',
+      }
+    }
   } catch (error) {
     console.warn('获取飞牛共享授权目录失败:', error)
     fnosSharedFoldersLoaded.value = false
@@ -403,6 +430,7 @@ watch(
     clearFnosConvertTimer()
     fnosSemanticPath.value = null
   },
+  { immediate: true },
 )
 </script>
 
@@ -725,15 +753,26 @@ watch(
                   />
                 </div>
               </div>
-              <div class="flex items-center gap-2">
-                <InputText
-                  v-model="form.config.targetPath"
-                  :placeholder="targetPathPlaceholder"
-                  class="min-w-0 flex-1"
-                  @focus="useExpressionPath && openHelp('expression')"
-                />
+              <div v-if="isFnos && !useExpressionPath" class="flex items-center gap-2">
+                <button
+                  type="button"
+                  :title="form.config.targetPath || undefined"
+                  class="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-slate-300 bg-slate-50/70 px-3 py-2 text-left text-sm transition-colors hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800/50 dark:hover:border-slate-600"
+                  @click="handleFnosPickFolder"
+                >
+                  <i class="pi pi-folder shrink-0 text-slate-500 dark:text-slate-400" />
+                  <span
+                    class="min-w-0 flex-1 truncate"
+                    :class="
+                      fnosDisplayPath
+                        ? 'text-slate-800 dark:text-slate-100'
+                        : 'text-slate-400 dark:text-slate-500'
+                    "
+                  >
+                    {{ fnosDisplayPath || t('cronform.fnos.pickFolderPlaceholder') }}
+                  </span>
+                </button>
                 <Button
-                  v-if="isFnos && !useExpressionPath"
                   :label="t('cronform.fnos.pickFolder')"
                   icon="pi pi-folder-open"
                   severity="secondary"
@@ -744,13 +783,13 @@ watch(
                   @click="handleFnosPickFolder"
                 />
               </div>
-              <div
-                v-if="isFnos && !useExpressionPath && fnosSemanticPath"
-                class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400"
-              >
-                <i class="pi pi-folder text-[11px]" />
-                <span class="break-all">{{ fnosSemanticPath }}</span>
-              </div>
+              <InputText
+                v-else
+                v-model="form.config.targetPath"
+                :placeholder="targetPathPlaceholder"
+                class="w-full"
+                @focus="useExpressionPath && openHelp('expression')"
+              />
               <div v-if="formErrors.targetPath" class="text-[13px] text-red-600">
                 {{ formErrors.targetPath }}
               </div>

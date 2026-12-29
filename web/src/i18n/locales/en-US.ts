@@ -371,6 +371,7 @@ const messages: typeof zh = {
     },
     fnos: {
       pickFolder: 'Choose Folder',
+      pickFolderPlaceholder: 'Select a save folder',
       reauthorize: 'Re-authorize',
       targetPathHint: 'A separate subfolder is created under this directory for each album.',
       targetPathExpressionHint:

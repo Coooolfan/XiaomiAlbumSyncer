@@ -365,6 +365,7 @@ export default {
     },
     fnos: {
       pickFolder: '选择目录',
+      pickFolderPlaceholder: '请选择保存目录',
       reauthorize: '重新授权',
       targetPathHint: '程序将在此目录下为每个相册创建独立文件夹。',
       targetPathExpressionHint:

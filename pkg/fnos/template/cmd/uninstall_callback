@@ -1,3 +1,11 @@
 #!/bin/bash
 
+case "${wizard_delete_appdata:-false}" in
+    true|TRUE|1|yes|YES)
+        if [ -n "${TRIM_PKGVAR:-}" ] && [ -d "${TRIM_PKGVAR}" ]; then
+            rm -rf "${TRIM_PKGVAR}/db" "${TRIM_PKGVAR}/logs" "${TRIM_PKGVAR}/info.log" "${TRIM_PKGVAR}/app.pid"
+        fi
+        ;;
+esac
+
 exit 0
