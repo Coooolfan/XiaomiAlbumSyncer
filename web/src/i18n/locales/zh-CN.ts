@@ -44,6 +44,7 @@ export default {
   },
   meta: {
     appName: 'Xiaomi Album Syncer',
+    appNameFnos: 'XAS',
     title: {
       auth: '登录 / 注册',
       settings: '设置',

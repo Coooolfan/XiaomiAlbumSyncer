@@ -1,6 +1,6 @@
 appname               = com.coooolfan.xas
 version               = __VERSION__
-display_name          = Xiaomi Album Syncer
+display_name          = XAS 相册同步
 desc                  = 全量/增量/定时/实时 下载 小米云/iCloud 服务中的 相册/录音 到本地
 platform              = __PLATFORM__
 source                = thirdparty

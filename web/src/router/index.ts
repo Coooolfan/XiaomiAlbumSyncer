@@ -52,11 +52,16 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to) => {
+  const platformStore = usePlatformStore()
+  if (platformStore.isFnos) {
+    const fnosTitle = i18n.global.t('meta.appNameFnos')
+    document.title = fnosTitle
+    syncFnosWindowTitle(fnosTitle)
+    return
+  }
   const titleKey = to.meta?.titleKey
   if (typeof titleKey === 'string') {
-    const title = i18n.global.t(titleKey)
-    document.title = title
-    syncFnosWindowTitle(title)
+    document.title = i18n.global.t(titleKey)
   }
 })
 

@@ -1,7 +1,7 @@
 {
   ".url": {
     "com.coooolfan.xas.Application": {
-      "title": "Xiaomi Album Syncer",
+      "title": "XAS 相册同步",
       "icon": "images/icon_{0}.png",
       "type": "iframe",
       "protocol": "",

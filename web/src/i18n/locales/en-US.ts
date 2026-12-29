@@ -46,6 +46,7 @@ const messages: typeof zh = {
   },
   meta: {
     appName: 'Xiaomi Album Syncer',
+    appNameFnos: 'XAS',
     title: {
       auth: 'Sign In / Sign Up',
       settings: 'Settings',

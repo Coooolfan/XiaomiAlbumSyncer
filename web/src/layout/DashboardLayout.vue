@@ -144,7 +144,7 @@ const runtimeLabel = computed(() => {
         <div
           class="truncate text-[15px] font-semibold tracking-tight text-slate-800 dark:text-slate-100"
         >
-          Xiaomi Album Syncer
+          {{ isFnos ? t('meta.appNameFnos') : t('meta.appName') }}
         </div>
       </div>
 

@@ -10,6 +10,7 @@ import { useTheme } from '@/composables/useTheme'
 import { useLocale } from '@/composables/useLocale'
 import { usePlatformStore } from '@/stores/platform'
 import { usePreferencesStore } from '@/stores/preferences'
+import { i18n } from '@/i18n'
 import { initFnosBridge, syncFnosWindowTitle } from '@/utils/fnosBridge'
 
 const { isDark } = useTheme()
@@ -23,6 +24,8 @@ watch(
   isFnos,
   (fnos) => {
     if (!fnos) return
+    const fnosTitle = i18n.global.t('meta.appNameFnos')
+    document.title = fnosTitle
     void initFnosBridge({
       onThemeChange: (theme) => {
         preferencesStore.themeMode = theme
@@ -31,9 +34,7 @@ watch(
         preferencesStore.locale = locale
       },
     }).then(() => {
-      if (document.title) {
-        syncFnosWindowTitle(document.title)
-      }
+      syncFnosWindowTitle(fnosTitle)
     })
   },
   { immediate: true },
