@@ -20,6 +20,8 @@ import ExpressionPathHelp from '@/components/ExpressionPathHelp.vue'
 import OptionCard from '@/components/OptionCard.vue'
 import CronHelp from '@/components/CronHelp.vue'
 import CronExpressionBuilder from '@/components/CronExpressionBuilder.vue'
+import { useFnosTargetPath } from '@/composables/useFnosTargetPath'
+import { openFnosAppSetting } from '@/utils/fnosBridge'
 import { parseCron } from '@/utils/cronBuilder'
 import { DEFAULT_DOWNLOAD_PATH } from '@/utils/crontabForm'
 import type { CloudProvider, CrontabSyncMode } from '@/__generated/model/enums'
@@ -168,6 +170,27 @@ watch(formErrors, (errors) => {
 // 仅切换路径输入的提示和帮助内容，提交时由 targetPath 本身是否含插值决定
 const useExpressionPath = ref(false)
 
+const {
+  isFnos,
+  pickingFolder: fnosPickingFolder,
+  authorizingFolder: fnosAuthorizingFolder,
+  displayPath: fnosDisplayPath,
+  fixedPathUnauthorized: fnosFixedPathUnauthorized,
+  pickFolder: handleFnosPickFolder,
+  reauthorizePath: handleFnosReauthorizePath,
+  authorizeParentFolder: handleFnosAuthorizeParentFolder,
+  onDialogOpen: onFnosDialogOpen,
+  onDialogClose: onFnosDialogClose,
+} = useFnosTargetPath({
+  getTargetPath: () => form.value.config.targetPath,
+  setTargetPath: (path) => {
+    form.value.config = { ...form.value.config, targetPath: path }
+  },
+  isEditing: () => props.isEditing,
+  visible: () => props.visible,
+  useExpressionPath,
+})
+
 const targetPathPlaceholder = computed(() => {
   const base = (props.defaultTargetPath ?? DEFAULT_DOWNLOAD_PATH).replace(/\/+$/, '') || '/'
   const suffix = '/${album}/${fileName}'
@@ -225,10 +248,13 @@ watch(
       slideDir.value = 'slide-left'
       useExpressionPath.value = form.value.config.targetPath.includes('${')
       cronInputMode.value = parseCron(form.value.config.expression) ? 'visual' : 'raw'
+      onFnosDialogOpen()
       return
     }
     activeHelp.value = null
+    onFnosDialogClose()
   },
+  { immediate: true },
 )
 </script>
 
@@ -236,7 +262,10 @@ watch(
   <Dialog
     v-model:visible="visibleProxy"
     modal
-    :class="['transition-all duration-300', activeHelp ? 'w-full sm:w-250' : 'w-full sm:w-130']"
+    :class="[
+      'transition-all duration-300',
+      activeHelp ? 'w-full sm:w-130 lg:w-250' : 'w-full sm:w-130',
+    ]"
   >
     <template #header>
       <div class="flex items-center gap-3 min-w-0">
@@ -261,8 +290,8 @@ watch(
       </div>
     </template>
 
-    <div class="flex gap-8 items-stretch max-h-[65vh]">
-      <div class="flex-1 min-w-0 overflow-x-hidden overflow-y-auto pr-1">
+    <div class="flex gap-8 items-stretch sm:max-h-[65vh]">
+      <div class="flex-1 min-w-0 overflow-x-hidden sm:overflow-y-auto sm:pr-1">
         <Transition :name="slideDir" mode="out-in">
           <!-- 基本信息 -->
           <div v-if="step === 'basic'" key="basic" class="space-y-4 pt-2">
@@ -358,7 +387,7 @@ watch(
               </Message>
             </div>
 
-            <div class="grid grid-cols-3 gap-4">
+            <div class="grid grid-cols-3 gap-2 sm:gap-4">
               <div
                 v-for="field in downloadToggles"
                 :key="field"
@@ -551,7 +580,41 @@ watch(
                   />
                 </div>
               </div>
+              <div
+                v-if="isFnos && !useExpressionPath"
+                class="flex flex-col gap-2 sm:flex-row sm:items-center"
+              >
+                <button
+                  type="button"
+                  :title="form.config.targetPath || undefined"
+                  class="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-slate-300 bg-slate-50/70 px-3 py-2 text-left text-sm transition-colors hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800/50 dark:hover:border-slate-600"
+                  @click="handleFnosPickFolder"
+                >
+                  <i class="pi pi-folder shrink-0 text-slate-500 dark:text-slate-400" />
+                  <span
+                    class="min-w-0 flex-1 break-all sm:truncate"
+                    :class="
+                      fnosDisplayPath
+                        ? 'text-slate-800 dark:text-slate-100'
+                        : 'text-slate-400 dark:text-slate-500'
+                    "
+                  >
+                    {{ fnosDisplayPath || t('cronform.fnos.pickFolderPlaceholder') }}
+                  </span>
+                </button>
+                <Button
+                  :label="t('cronform.fnos.pickFolder')"
+                  icon="pi pi-folder-open"
+                  severity="secondary"
+                  outlined
+                  size="small"
+                  class="w-full shrink-0 sm:w-auto"
+                  :loading="fnosPickingFolder"
+                  @click="handleFnosPickFolder"
+                />
+              </div>
               <InputText
+                v-else
                 v-model="form.config.targetPath"
                 :placeholder="targetPathPlaceholder"
                 class="w-full"
@@ -563,10 +626,63 @@ watch(
               <div class="text-[13px] text-slate-500 dark:text-slate-400">
                 {{
                   useExpressionPath
-                    ? t('cronform.field.targetPathExpressionHint')
-                    : t('cronform.field.targetPathHint')
+                    ? isFnos
+                      ? t('cronform.fnos.targetPathExpressionHint')
+                      : t('cronform.field.targetPathExpressionHint')
+                    : isFnos
+                      ? t('cronform.fnos.targetPathHint')
+                      : t('cronform.field.targetPathHint')
                 }}
               </div>
+              <Message
+                v-if="fnosFixedPathUnauthorized"
+                severity="warn"
+                variant="simple"
+                icon="pi pi-exclamation-triangle"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                  <span>{{ t('cronform.fnos.pathUnauthorizedWarning') }}</span>
+                  <Button
+                    :label="t('cronform.fnos.reauthorize')"
+                    icon="pi pi-lock-open"
+                    severity="warn"
+                    text
+                    size="small"
+                    class="shrink-0 !py-0.5"
+                    :loading="fnosAuthorizingFolder"
+                    @click="handleFnosReauthorizePath"
+                  />
+                </div>
+              </Message>
+              <Message
+                v-if="isFnos && useExpressionPath"
+                severity="info"
+                variant="simple"
+                icon="pi pi-info-circle"
+              >
+                <div class="space-y-2 text-[13px]">
+                  <div>{{ t('cronform.fnos.expressionAuthHint') }}</div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <Button
+                      :label="t('cronform.fnos.authorizeParentFolder')"
+                      icon="pi pi-folder-plus"
+                      severity="secondary"
+                      outlined
+                      size="small"
+                      :loading="fnosPickingFolder"
+                      @click="handleFnosAuthorizeParentFolder"
+                    />
+                    <Button
+                      :label="t('cronform.fnos.openAppSetting')"
+                      icon="pi pi-cog"
+                      severity="secondary"
+                      text
+                      size="small"
+                      @click="openFnosAppSetting"
+                    />
+                  </div>
+                </div>
+              </Message>
               <Message
                 v-if="props.targetPathMountWarning"
                 severity="warn"
@@ -622,7 +738,7 @@ watch(
                   {{ t('cronform.concurrency.warning') }}
                 </div>
 
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div v-for="field in concurrencyFields" :key="field.key" class="space-y-2">
                     <label
                       class="block text-[13px] font-medium text-slate-500 dark:text-slate-400"
@@ -671,7 +787,7 @@ watch(
     </div>
 
     <template #footer>
-      <div class="flex items-center w-full mt-4">
+      <div class="flex items-center w-full sm:mt-2">
         <Button
           v-if="stepIndex > 0"
           :label="t('common.action.back')"

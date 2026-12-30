@@ -5,11 +5,13 @@ import SelectButton from 'primevue/selectbutton'
 import SettingSection from '@/components/settings/SettingSection.vue'
 import { storeToRefs } from 'pinia'
 import { usePreferencesStore, type ThemeMode } from '@/stores/preferences'
+import { usePlatformStore } from '@/stores/platform'
 import type { AppLocale } from '@/i18n'
 
 const { t } = useI18n()
 const preferencesStore = usePreferencesStore()
 const { themeMode, optimizeHeatmap, locale } = storeToRefs(preferencesStore)
+const { isFnos } = storeToRefs(usePlatformStore())
 
 const themeOptions = computed<Array<{ label: string; value: ThemeMode }>>(() => [
   { label: t('appearance.themeSystem'), value: 'system' },
@@ -37,7 +39,7 @@ const heatOptions = computed<Array<{ label: string; value: boolean }>>(() => [
             {{ t('appearance.theme') }}
           </div>
           <p class="mt-1 text-[13px] text-slate-500 dark:text-slate-400">
-            {{ t('appearance.themeDesc') }}
+            {{ isFnos ? t('appearance.themeDescFnos') : t('appearance.themeDesc') }}
           </p>
         </div>
         <div class="flex shrink-0 justify-end">
@@ -57,7 +59,7 @@ const heatOptions = computed<Array<{ label: string; value: boolean }>>(() => [
             {{ t('appearance.language') }}
           </div>
           <p class="mt-1 text-[13px] text-slate-500 dark:text-slate-400">
-            {{ t('appearance.languageDesc') }}
+            {{ isFnos ? t('appearance.languageDescFnos') : t('appearance.languageDesc') }}
           </p>
         </div>
         <div class="flex shrink-0 justify-end">

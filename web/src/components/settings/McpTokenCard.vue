@@ -290,13 +290,20 @@ function errorMessage(error: unknown): string {
         {{ t('tokens.mcp.saveTokenWarning') }}
       </div>
       <div class="flex gap-2">
-        <InputText :model-value="createdToken" readonly class="w-full font-mono text-sm" />
-        <Button :label="t('common.action.copy')" icon="pi pi-copy" @click="copyCreatedToken" />
+        <InputText :model-value="createdToken" readonly class="min-w-0 flex-1 font-mono text-sm" />
+        <Button
+          :label="t('common.action.copy')"
+          icon="pi pi-copy"
+          class="shrink-0"
+          @click="copyCreatedToken"
+        />
       </div>
     </div>
 
     <template #footer>
-      <Button :label="t('tokens.mcp.saved')" @click="showTokenDialog = false" />
+      <div class="flex items-center justify-end w-full">
+        <Button :label="t('tokens.mcp.saved')" @click="showTokenDialog = false" />
+      </div>
     </template>
   </Dialog>
 </template>

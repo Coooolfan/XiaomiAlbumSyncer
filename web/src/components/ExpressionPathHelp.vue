@@ -125,9 +125,13 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { storeToRefs } from 'pinia'
+import { usePlatformStore } from '@/stores/platform'
 
 const { t } = useI18n()
+const { isFnos } = storeToRefs(usePlatformStore())
 
 const basicTokens = [
   'album',
@@ -158,9 +162,20 @@ const epochTokens = [
   'downloadEpochSeconds',
 ] as const
 
-const examples = [
-  { key: 'albumMonth', code: '/data/${album}/${download_YYYYMM}/${fileName}' },
-  { key: 'typeDate', code: '/data/${assetType}/${taken_yyyy/MM}/${fileStem}.${fileExt}' },
-  { key: 'audioKeepName', code: 'Recordings/${fileName}' },
-] as const
+const examples = computed(() =>
+  isFnos.value
+    ? [
+        { key: 'albumMonth', code: '/vol1/1000/Photos/${album}/${download_YYYYMM}/${fileName}' },
+        {
+          key: 'typeDate',
+          code: '/vol1/1000/Photos/${assetType}/${taken_yyyy/MM}/${fileStem}.${fileExt}',
+        },
+        { key: 'audioKeepNameFnos', code: '/vol1/1000/Recordings/${fileName}' },
+      ]
+    : [
+        { key: 'albumMonth', code: '/data/${album}/${download_YYYYMM}/${fileName}' },
+        { key: 'typeDate', code: '/data/${assetType}/${taken_yyyy/MM}/${fileStem}.${fileExt}' },
+        { key: 'audioKeepName', code: 'Recordings/${fileName}' },
+      ],
+)
 </script>

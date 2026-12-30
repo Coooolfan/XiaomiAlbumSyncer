@@ -2,17 +2,21 @@
 import { computed, defineAsyncComponent, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import {
-  DEFAULT_SETTING_SECTION,
-  SETTING_SECTION_GROUPS,
-  SETTING_SECTION_ITEMS,
-  SETTING_SECTION_KEYS,
-} from '@/utils/settingSections'
+import { storeToRefs } from 'pinia'
+import { DEFAULT_SETTING_SECTION, getVisibleSettingSectionGroups } from '@/utils/settingSections'
+import { usePlatformStore } from '@/stores/platform'
 import SystemConfigCard from '@/components/settings/SystemConfigCard.vue'
 
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+const { gatewayAuth, isFnos } = storeToRefs(usePlatformStore())
+
+const visibleGroups = computed(() =>
+  getVisibleSettingSectionGroups(gatewayAuth.value, isFnos.value),
+)
+const visibleItems = computed(() => visibleGroups.value.flatMap((g) => g.items))
+const visibleKeys = computed(() => new Set(visibleItems.value.map((i) => i.key)))
 
 const sectionComponents: Record<string, Component> = {
   system: SystemConfigCard,
@@ -28,7 +32,7 @@ const sectionComponents: Record<string, Component> = {
 }
 
 const activeKey = ref<string>(
-  SETTING_SECTION_KEYS.has(String(route.query.section))
+  visibleKeys.value.has(String(route.query.section))
     ? String(route.query.section)
     : DEFAULT_SETTING_SECTION,
 )
@@ -36,16 +40,23 @@ const activeKey = ref<string>(
 const activeComponent = computed(() => sectionComponents[activeKey.value] ?? SystemConfigCard)
 
 const activeSection = computed(() => {
-  for (const group of SETTING_SECTION_GROUPS) {
+  for (const group of visibleGroups.value) {
     const item = group.items.find((i) => i.key === activeKey.value)
     if (item) return { item, groupLabelKey: group.labelKey }
   }
-  return { item: SETTING_SECTION_ITEMS[0], groupLabelKey: SETTING_SECTION_GROUPS[0].labelKey }
+  return { item: visibleItems.value[0], groupLabelKey: visibleGroups.value[0].labelKey }
 })
 
 function select(key: string) {
+  if (!visibleKeys.value.has(key)) return
   activeKey.value = key
 }
+
+watch(visibleKeys, (keys) => {
+  if (!keys.has(activeKey.value)) {
+    activeKey.value = DEFAULT_SETTING_SECTION
+  }
+})
 
 watch(activeKey, (key) => {
   if (route.query.section !== key) {
@@ -57,8 +68,14 @@ watch(
   () => route.query.section,
   (section) => {
     const key = String(section ?? '')
-    if (SETTING_SECTION_KEYS.has(key) && key !== activeKey.value) {
-      activeKey.value = key
+    if (visibleKeys.value.has(key)) {
+      if (key !== activeKey.value) {
+        activeKey.value = key
+      }
+    } else if (key && activeKey.value !== DEFAULT_SETTING_SECTION) {
+      activeKey.value = DEFAULT_SETTING_SECTION
+    } else if (key) {
+      router.replace({ query: { ...route.query, section: DEFAULT_SETTING_SECTION } })
     }
   },
 )
@@ -79,7 +96,7 @@ watch(
     <div class="mt-5 w-full overflow-x-auto md:hidden">
       <div class="flex gap-1">
         <button
-          v-for="item in SETTING_SECTION_ITEMS"
+          v-for="item in visibleItems"
           :key="item.key"
           type="button"
           class="shrink-0 rounded-md px-2.5 py-1.5 text-[14px] transition-colors"

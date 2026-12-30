@@ -6,4 +6,6 @@ export interface AuthMethodsResponse {
     readonly passkeyAvailable: boolean;
     readonly oidcAvailable: boolean;
     readonly oidcDisplayName: string;
+    readonly platform: string;
+    readonly gatewayAuth: boolean;
 }

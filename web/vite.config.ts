@@ -8,6 +8,7 @@ const devServer = process.env.VITE_DEV_SERVER ?? 'http://localhost:8080'
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: './',
   plugins: [vue(), tailwindcss()],
   resolve: {
     alias: {

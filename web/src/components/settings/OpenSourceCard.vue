@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import Tag from 'primevue/tag'
 import SettingSection from '@/components/settings/SettingSection.vue'
 import { api } from '@/ApiInstance'
+import { handleFnosExternalLink } from '@/utils/fnosBridge'
 import type { SystemInfoResponse } from '@/__generated/model/static'
 
 const { t } = useI18n()
@@ -145,12 +146,16 @@ const backendCore = computed(() => [
           class="text-blue-600 hover:underline"
           :href="`${docsBaseUrl}/web/docs/DEPENDENCIES.md`"
           target="_blank"
+          rel="noopener noreferrer"
+          @click="handleFnosExternalLink($event, `${docsBaseUrl}/web/docs/DEPENDENCIES.md`)"
           >web/docs/DEPENDENCIES.md</a
         >{{ t('settings.openSource.depsListAnd')
         }}<a
           class="text-blue-600 hover:underline"
           :href="`${docsBaseUrl}/server/docs/DEPENDENCIES.md`"
           target="_blank"
+          rel="noopener noreferrer"
+          @click="handleFnosExternalLink($event, `${docsBaseUrl}/server/docs/DEPENDENCIES.md`)"
           >server/docs/DEPENDENCIES.md</a
         >{{ t('settings.openSource.depsListTail') }}
       </p>

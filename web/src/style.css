@@ -114,3 +114,92 @@ html.dark {
   opacity: 0;
   transform: translateX(-28px);
 }
+
+/* 移动端弹窗优化：业务弹窗采用原生底部抽屉样式，确认弹窗保留留白居中卡片 */
+@media (max-width: 639.98px) {
+  .p-dialog-mask:has(> .p-dialog:not(.p-confirmdialog):not(.p-dialog-maximized)) {
+    align-items: flex-end !important;
+    justify-content: center !important;
+    padding: 0 !important;
+  }
+
+  .p-dialog:not(.p-confirmdialog):not(.p-dialog-maximized) {
+    position: relative;
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 85dvh !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    border-radius: 1.25rem 1.25rem 0 0 !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-bottom: none !important;
+    box-shadow: 0 -12px 36px -8px rgb(15 23 42 / 0.22) !important;
+  }
+
+  .p-dialog:not(.p-confirmdialog):not(.p-dialog-maximized)::before {
+    content: '';
+    position: absolute;
+    top: 0.5rem;
+    left: 50%;
+    width: 2.25rem;
+    height: 0.25rem;
+    border-radius: 9999px;
+    background-color: light-dark(rgb(148 163 184 / 0.45), rgb(148 163 184 / 0.35));
+    transform: translateX(-50%);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .p-dialog:not(.p-confirmdialog):not(.p-dialog-maximized) > .p-dialog-header {
+    flex-shrink: 0;
+    padding: 1.35rem 1.125rem 0.75rem !important;
+    border-bottom: 1px solid light-dark(rgb(226 232 240 / 0.75), rgb(51 65 85 / 0.6));
+  }
+
+  .p-dialog:not(.p-confirmdialog):not(.p-dialog-maximized) > .p-dialog-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 0.875rem 1.125rem !important;
+  }
+
+  .p-dialog:not(.p-confirmdialog):not(.p-dialog-maximized) > .p-dialog-footer {
+    flex-shrink: 0;
+    padding: 0.75rem 1.125rem calc(0.875rem + env(safe-area-inset-bottom, 0px)) !important;
+    border-top: 1px solid light-dark(rgb(226 232 240 / 0.75), rgb(51 65 85 / 0.6));
+  }
+
+  .p-dialog:not(.p-confirmdialog):not(.p-dialog-maximized) .p-dialog-maximize-button {
+    display: none !important;
+  }
+
+  .p-dialog-enter-from:not(.p-confirmdialog):not(.p-dialog-maximized),
+  .p-dialog-leave-to:not(.p-confirmdialog):not(.p-dialog-maximized) {
+    opacity: 0.6 !important;
+    transform: translateY(100%) !important;
+  }
+
+  .p-dialog-enter-active:not(.p-confirmdialog):not(.p-dialog-maximized) {
+    transition:
+      transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms ease !important;
+  }
+
+  .p-dialog-leave-active:not(.p-confirmdialog):not(.p-dialog-maximized) {
+    transition:
+      transform 180ms cubic-bezier(0.4, 0, 1, 1),
+      opacity 150ms ease !important;
+  }
+
+  .p-dialog.p-confirmdialog {
+    width: calc(100% - 2rem) !important;
+    max-width: 24rem !important;
+    margin: 1rem !important;
+    border-radius: 1rem !important;
+  }
+}

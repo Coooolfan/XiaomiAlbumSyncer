@@ -8,6 +8,9 @@ solon:
   app:
     name: 'XiaomiAlbumSyncer'
     group: 'com.coooolfan'
+    platform: ${APP_PLATFORM:standalone}
+    context-path: ${SERVER_CONTEXT_PATH:}
+    unix-socket: ${SERVER_UNIX_SOCKET:}
     db: ${APP_DB_PATH:./db/xiaomialbumsyncer.db}
     sqlite:
       url: ${SQLITE_URL:}

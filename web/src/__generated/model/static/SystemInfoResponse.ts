@@ -23,4 +23,6 @@ export interface SystemInfoResponse {
      * 默认下载路径
      */
     readonly defaultDownloadPath: string;
+    readonly platform: string;
+    readonly gatewayAuth: boolean;
 }

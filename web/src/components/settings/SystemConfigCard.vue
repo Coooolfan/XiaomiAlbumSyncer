@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Skeleton from 'primevue/skeleton'
 import SettingSection from '@/components/settings/SettingSection.vue'
 import { useToast } from 'primevue/usetoast'
 import { api } from '@/ApiInstance'
+import { usePlatformStore } from '@/stores/platform'
 import { formatErrorMessage } from '@/utils/error'
 
 const exifToolPath = ref('')
@@ -15,6 +17,7 @@ const savingConfig = ref(false)
 const initialized = ref(false)
 const toast = useToast()
 const { t } = useI18n()
+const { isFnos } = storeToRefs(usePlatformStore())
 
 async function fetchSystemConfig() {
   loadingConfig.value = true
@@ -96,7 +99,9 @@ onMounted(() => {
         class="w-full"
       />
       <p class="text-[13px] text-slate-500 dark:text-slate-400">
-        {{ t('settings.system.exifToolPathHint') }}
+        {{
+          isFnos ? t('settings.system.exifToolPathHintFnos') : t('settings.system.exifToolPathHint')
+        }}
       </p>
     </div>
 

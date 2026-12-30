@@ -17,6 +17,9 @@ import org.babyfish.jimmer.sql.kt.ast.expression.eq
 import org.noear.solon.annotation.Inject
 import org.noear.solon.annotation.Managed
 import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.TimeZone
 
 @Managed
 class SystemConfigService(
@@ -40,12 +43,45 @@ class SystemConfigService(
 
     fun initConfig(create: SystemConfigInit) {
         if (isInit()) throw IllegalStateException("System is already initialized")
+        insertDefaultConfig(
+            rawPassword = create.password,
+            timeZone = "Asia/Shanghai",
+            localAuthEnabled = true,
+        )
+    }
 
+    /**
+     * 宿主网关托管鉴权模式下自动确保默认 SystemConfig 存在（幂等）。
+     * 旧版升级时已有记录则直接保留，不做破坏性修改。
+     */
+    fun ensureInitializedForGateway() {
+        if (isInit()) return
+
+        val randomBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val randomPassword = Base64.getEncoder().encodeToString(randomBytes)
+        val defaultTimeZone = TimeZone.getDefault().id.takeIf { it.isNotBlank() } ?: "Asia/Shanghai"
+
+        try {
+            insertDefaultConfig(
+                rawPassword = randomPassword,
+                timeZone = defaultTimeZone,
+                localAuthEnabled = false,
+            )
+        } catch (e: Exception) {
+            if (!isInit()) throw e
+        }
+    }
+
+    private fun insertDefaultConfig(
+        rawPassword: String,
+        timeZone: String,
+        localAuthEnabled: Boolean,
+    ) {
         sql.saveCommand(SystemConfig {
             id = CONFIG_ID
-            password = hashPwd(create.password)
+            password = hashPwd(rawPassword)
             exifToolPath = "exiftool"
-            assetsDateMapTimeZone = "Asia/Shanghai"
+            assetsDateMapTimeZone = timeZone
             notifyConfig = NotifyConfig(
                 url = "",
                 headers = emptyMap(),
@@ -56,8 +92,8 @@ class SystemConfigService(
                 passTokenExpiredBody = null
             )
             starNoticeDismissed = false
-            passwordLoginEnabled = true
-            passkeyLoginEnabled = true
+            passwordLoginEnabled = localAuthEnabled
+            passkeyLoginEnabled = localAuthEnabled
             oidcLoginEnabled = false
             oidcConfig = OidcConfig()
         }, SaveMode.INSERT_ONLY).execute()

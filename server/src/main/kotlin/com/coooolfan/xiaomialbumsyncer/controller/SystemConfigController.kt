@@ -1,7 +1,10 @@
 package com.coooolfan.xiaomialbumsyncer.controller
 
 import cn.dev33.satoken.annotation.SaCheckLogin
+import com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig
 import com.coooolfan.xiaomialbumsyncer.model.NotifyConfig
+import com.coooolfan.xiaomialbumsyncer.platform.AppPlatform
+import com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient
 import com.coooolfan.xiaomialbumsyncer.model.SystemConfig
 import com.coooolfan.xiaomialbumsyncer.model.by
 import com.coooolfan.xiaomialbumsyncer.model.dto.SystemConfigInit
@@ -37,7 +40,9 @@ import org.noear.solon.core.runtime.NativeDetector.isAotRuntime
 class SystemConfigController(
     private val service: SystemConfigService,
     private val debugService: DebugService,
-    private val mountPathService: MountPathService
+    private val mountPathService: MountPathService,
+    private val runtimeConfig: AppRuntimeConfig,
+    private val fnosOpenApiClient: FnosOpenApiClient,
 ) {
 
     /**
@@ -156,11 +161,18 @@ class SystemConfigController(
         val jvmVersion = System.getProperty("java.version")
         val isAotRuntime = isAotRuntime()
         val isNativeImage = inNativeImage()
+        val liveSharedFolders = if (runtimeConfig.isFnos) {
+            fnosOpenApiClient.getSharedAccessibleFolders()
+        } else {
+            null
+        }
         return SystemInfoResponse(
             aotRuntime = isAotRuntime,
             nativeImage = isNativeImage,
             jvmVersion = jvmVersion,
-            defaultDownloadPath = mountPathService.resolveDefaultDownloadPath()
+            defaultDownloadPath = mountPathService.resolveDefaultDownloadPath(liveSharedFolders = liveSharedFolders),
+            platform = runtimeConfig.platform.wireValue,
+            gatewayAuth = runtimeConfig.isGatewayAuth,
         )
     }
 
@@ -313,7 +325,9 @@ data class SystemInfoResponse(
     val nativeImage: Boolean,
     val jvmVersion: String?,
     val appVersion: String = loadAppVersion(),
-    val defaultDownloadPath: String = MountPathService.DEFAULT_DOWNLOAD_PATH
+    val defaultDownloadPath: String = MountPathService.DEFAULT_DOWNLOAD_PATH,
+    val platform: String = AppPlatform.STANDALONE.wireValue,
+    val gatewayAuth: Boolean = false,
 )
 
 data class MountPathCheckRequest(

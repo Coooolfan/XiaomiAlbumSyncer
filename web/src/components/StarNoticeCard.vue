@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import Button from 'primevue/button'
+import { handleFnosExternalLink } from '@/utils/fnosBridge'
 
 const { t } = useI18n()
+const repoUrl = 'https://github.com/coooolfan/xiaomialbumsyncer'
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -20,12 +22,13 @@ const emit = defineEmits<{
     <div class="flex shrink-0 items-center gap-1.5">
       <Button
         as="a"
-        href="https://github.com/coooolfan/xiaomialbumsyncer"
+        :href="repoUrl"
         target="_blank"
         rel="noopener noreferrer"
         icon="pi pi-github"
         :label="t('schedule.starNotice.goToGithub')"
         size="small"
+        @click="handleFnosExternalLink($event, repoUrl)"
       />
       <Button
         icon="pi pi-times"

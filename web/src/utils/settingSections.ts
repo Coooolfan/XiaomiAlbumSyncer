@@ -36,8 +36,20 @@ export const SETTING_SECTION_GROUPS: Array<{ labelKey: string; items: SettingSec
   },
 ]
 
-export const SETTING_SECTION_ITEMS = SETTING_SECTION_GROUPS.flatMap((g) => g.items)
+export const GATEWAY_AUTH_HIDDEN_SECTIONS = new Set(['password', 'passkey', 'oidc'])
 
-export const SETTING_SECTION_KEYS = new Set(SETTING_SECTION_ITEMS.map((i) => i.key))
+export const FNOS_HIDDEN_SECTIONS = new Set(['import', 'mcp'])
+
+export function getVisibleSettingSectionGroups(gatewayAuth: boolean, isFnos = false) {
+  if (!gatewayAuth && !isFnos) return SETTING_SECTION_GROUPS
+  return SETTING_SECTION_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter(
+      (item) =>
+        (!gatewayAuth || !GATEWAY_AUTH_HIDDEN_SECTIONS.has(item.key)) &&
+        (!isFnos || !FNOS_HIDDEN_SECTIONS.has(item.key)),
+    ),
+  })).filter((group) => group.items.length > 0)
+}
 
 export const DEFAULT_SETTING_SECTION = 'system'

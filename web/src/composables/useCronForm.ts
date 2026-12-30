@@ -1,6 +1,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { i18n } from '@/i18n'
 import { api } from '@/ApiInstance'
+import { usePlatformStore } from '@/stores/platform'
 import type { CrontabDto } from '@/__generated/model/dto'
 import {
   createEmptyCronForm,
@@ -21,6 +22,7 @@ function resolveDefaultTimeZone() {
 }
 
 export function useCronForm(getDefaultAccountId: () => number) {
+  const platformStore = usePlatformStore()
   const defaultTz = resolveDefaultTimeZone()
   const defaultTargetPath = ref(DEFAULT_DOWNLOAD_PATH)
   const showCronDialog = ref(false)
@@ -50,7 +52,7 @@ export function useCronForm(getDefaultAccountId: () => number) {
   }
 
   function shouldSkipMountCheck(): boolean {
-    return !showCronDialog.value || !mountCheckPath.value
+    return platformStore.isFnos || !showCronDialog.value || !mountCheckPath.value
   }
 
   function scheduleTargetPathMountCheck() {

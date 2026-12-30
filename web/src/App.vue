@@ -1,15 +1,43 @@
 <script setup lang="ts">
 import { watch } from 'vue'
 import { RouterView } from 'vue-router'
+import { storeToRefs } from 'pinia'
 import Toast from 'primevue/toast'
 import Silk from '@/components/background/Silk.vue'
 import LightRays from '@/components/background/LightRays.vue'
 import ConfirmDialog from 'primevue/confirmdialog'
 import { useTheme } from '@/composables/useTheme'
 import { useLocale } from '@/composables/useLocale'
+import { usePlatformStore } from '@/stores/platform'
+import { usePreferencesStore } from '@/stores/preferences'
+import { syncDocumentTitle } from '@/router'
+import { initFnosBridge } from '@/utils/fnosBridge'
 
 const { isDark } = useTheme()
 useLocale()
+
+const platformStore = usePlatformStore()
+const preferencesStore = usePreferencesStore()
+const { isFnos } = storeToRefs(platformStore)
+
+watch(
+  isFnos,
+  (fnos) => {
+    if (!fnos) return
+    syncDocumentTitle()
+    void initFnosBridge({
+      onThemeChange: (theme) => {
+        preferencesStore.themeMode = theme
+      },
+      onLanguageChange: (locale) => {
+        preferencesStore.locale = locale
+      },
+    }).then(() => {
+      syncDocumentTitle()
+    })
+  },
+  { immediate: true },
+)
 
 watch(
   isDark,

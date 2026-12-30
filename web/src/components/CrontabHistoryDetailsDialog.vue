@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import Dialog from 'primevue/dialog'
+import Paginator from 'primevue/paginator'
 import Tag from 'primevue/tag'
 import type { CrontabDto, CrontabHistoryDetailDto } from '@/__generated/model/dto'
+import { usePlatformStore } from '@/stores/platform'
+import { extractParentDirectory, openFnosFileManager } from '@/utils/fnosBridge'
 import { resolveHistoryRunStatus } from '@/utils/historyStatus'
 
 type CrontabHistory = CrontabDto['CrontabController/DEFAULT_CRONTAB']['histories'][number]
@@ -53,10 +57,7 @@ const dialogStyle = computed(() =>
         height: '100vh',
         maxHeight: '100vh',
       }
-    : {
-        width: '95vw',
-        maxWidth: '72rem',
-      },
+    : undefined,
 )
 const dialogPt = computed(() => ({
   root: {
@@ -68,6 +69,12 @@ const dialogPt = computed(() => ({
 }))
 
 const { t, locale } = useI18n()
+const { isFnos } = storeToRefs(usePlatformStore())
+
+function openParentInFileManager(filePath: string) {
+  const parentDir = extractParentDirectory(filePath)
+  void openFnosFileManager(parentDir)
+}
 
 const historyStatus = computed(() => {
   const history = props.history
@@ -123,6 +130,21 @@ function resolveStepStatus(value?: boolean) {
     : { severity: 'warn' as const, label: t('schedule.status.incomplete') }
 }
 
+const stepColumns = computed(() => [
+  { key: 'downloadCompleted' as const, label: t('schedule.details.colDownload'), width: '6rem' },
+  { key: 'sha1Verified' as const, label: 'SHA1', width: '6rem' },
+  { key: 'exifFilled' as const, label: 'EXIF', width: '6rem' },
+  { key: 'fsTimeUpdated' as const, label: t('schedule.details.colFsTime'), width: '7rem' },
+])
+
+function resolveStepBadges(item: CrontabHistoryDetail) {
+  return stepColumns.value.map((col) => ({
+    key: col.key,
+    colLabel: col.label,
+    ...resolveStepStatus(item[col.key]),
+  }))
+}
+
 function handlePage(event: { page?: number; rows?: number }) {
   emit('page', {
     pageIndex: event.page ?? 0,
@@ -138,6 +160,7 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
     v-model:visible="visibleProxy"
     modal
     maximizable
+    :class="maximized ? '' : 'w-full sm:w-[95vw] sm:max-w-6xl'"
     :style="dialogStyle"
     :pt="dialogPt"
     :header="t('schedule.details.title')"
@@ -184,7 +207,85 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
         </div>
       </div>
 
-      <div class="min-h-0 flex-1">
+      <div class="min-h-0 flex-1 md:overflow-hidden">
+        <!-- Mobile card list -->
+        <div class="flex flex-col gap-3 md:hidden">
+          <div
+            v-if="loading && rows.length === 0"
+            class="py-8 text-center text-sm text-slate-500 dark:text-slate-400"
+          >
+            <i class="pi pi-spin pi-spinner mr-2" />
+            {{ t('common.status.loading') }}
+          </div>
+          <div
+            v-else-if="rows.length === 0"
+            class="py-6 text-center text-sm text-slate-500 dark:text-slate-400"
+          >
+            {{ error ? t('schedule.details.loadFailedRetry') : t('schedule.details.empty') }}
+          </div>
+          <div
+            v-for="item in rows"
+            :key="item.id"
+            class="rounded-lg border border-slate-200/80 bg-white/80 p-3 space-y-2 dark:border-slate-700/70 dark:bg-slate-900/50"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">
+                  {{ resolveAlbumName(item) }}
+                </div>
+                <div class="font-mono text-xs text-slate-500 dark:text-slate-400">
+                  {{ resolveAssetId(item) }} · {{ formatTime(item.downloadTime) }}
+                </div>
+              </div>
+              <Button
+                v-if="isFnos && item.filePath"
+                icon="pi pi-folder-open"
+                severity="secondary"
+                text
+                rounded
+                size="small"
+                class="shrink-0 !h-7 !w-7"
+                :aria-label="t('schedule.details.openInFileManager')"
+                @click="openParentInFileManager(item.filePath)"
+              />
+            </div>
+
+            <div
+              v-if="item.filePath"
+              class="rounded bg-slate-50 px-2 py-1.5 font-mono text-xs text-slate-600 break-all dark:bg-slate-800/60 dark:text-slate-300"
+            >
+              {{ item.filePath }}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <Tag
+                v-for="badge in resolveStepBadges(item)"
+                :key="badge.key"
+                class="!text-xs"
+                :severity="badge.severity"
+                :value="`${badge.colLabel}: ${badge.label}`"
+              />
+            </div>
+
+            <div
+              v-if="item.message?.trim()"
+              class="text-xs text-slate-600 dark:text-slate-300 break-words"
+            >
+              {{ item.message.trim() }}
+            </div>
+          </div>
+
+          <Paginator
+            v-if="totalRowCount > pageSize"
+            :rows="pageSize"
+            :first="first"
+            :total-records="totalRowCount"
+            template="PrevPageLink PageLinks NextPageLink"
+            @page="handlePage"
+          />
+        </div>
+
+        <!-- Desktop DataTable -->
         <DataTable
           :value="rows"
           :loading="loading"
@@ -197,7 +298,7 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
           scroll-height="flex"
           removable-sort
           size="small"
-          class="h-full text-sm"
+          class="hidden h-full text-sm md:block"
           @page="handlePage"
         >
           <template #empty>
@@ -229,9 +330,23 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
 
           <Column :header="t('schedule.details.colFilePath')" style="min-width: 18rem">
             <template #body="{ data }">
-              <span class="font-mono text-[13px] text-slate-600 dark:text-slate-300 break-all">
-                {{ data.filePath || '-' }}
-              </span>
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono text-[13px] text-slate-600 dark:text-slate-300 break-all">
+                  {{ data.filePath || '-' }}
+                </span>
+                <Button
+                  v-if="isFnos && data.filePath"
+                  icon="pi pi-folder-open"
+                  severity="secondary"
+                  text
+                  rounded
+                  size="small"
+                  class="shrink-0 !h-7 !w-7"
+                  :aria-label="t('schedule.details.openInFileManager')"
+                  v-tooltip.top="t('schedule.details.openInFileManager')"
+                  @click="openParentInFileManager(data.filePath)"
+                />
+              </div>
             </template>
           </Column>
 
@@ -243,42 +358,17 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
             </template>
           </Column>
 
-          <Column :header="t('schedule.details.colDownload')" style="width: 6rem">
+          <Column
+            v-for="col in stepColumns"
+            :key="col.key"
+            :header="col.label"
+            :style="{ width: col.width }"
+          >
             <template #body="{ data }">
               <Tag
                 :class="stepTagClass"
-                :severity="resolveStepStatus(data.downloadCompleted).severity"
-                :value="resolveStepStatus(data.downloadCompleted).label"
-              />
-            </template>
-          </Column>
-
-          <Column header="SHA1" style="width: 6rem">
-            <template #body="{ data }">
-              <Tag
-                :class="stepTagClass"
-                :severity="resolveStepStatus(data.sha1Verified).severity"
-                :value="resolveStepStatus(data.sha1Verified).label"
-              />
-            </template>
-          </Column>
-
-          <Column header="EXIF" style="width: 6rem">
-            <template #body="{ data }">
-              <Tag
-                :class="stepTagClass"
-                :severity="resolveStepStatus(data.exifFilled).severity"
-                :value="resolveStepStatus(data.exifFilled).label"
-              />
-            </template>
-          </Column>
-
-          <Column :header="t('schedule.details.colFsTime')" style="width: 7rem">
-            <template #body="{ data }">
-              <Tag
-                :class="stepTagClass"
-                :severity="resolveStepStatus(data.fsTimeUpdated).severity"
-                :value="resolveStepStatus(data.fsTimeUpdated).label"
+                :severity="resolveStepStatus(data[col.key]).severity"
+                :value="resolveStepStatus(data[col.key]).label"
               />
             </template>
           </Column>

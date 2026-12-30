@@ -11,6 +11,9 @@ export type AssetDto = {
         readonly type: AssetType;
         readonly recordingType?: RecordingType | undefined;
         readonly dateTaken: string;
+        /**
+         * 来源返回的文件校验值；解码格式由账号来源决定。
+         */
         readonly checksum: string;
         readonly mimeType: string;
         readonly title: string;

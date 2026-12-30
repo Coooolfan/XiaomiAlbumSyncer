@@ -3,7 +3,7 @@ import { usePrimeVue } from 'primevue/config'
 import { storeToRefs } from 'pinia'
 import { usePreferencesStore } from '@/stores/preferences'
 import { i18n, primevueLocales } from '@/i18n'
-import router from '@/router'
+import router, { syncDocumentTitle } from '@/router'
 
 export function useLocale() {
   const { locale } = storeToRefs(usePreferencesStore())
@@ -20,10 +20,7 @@ export function useLocale() {
         ...(primevue.config.locale ?? {}),
         ...primevueLocales[val],
       } as typeof primevue.config.locale
-      const titleKey = router.currentRoute.value.meta?.titleKey
-      if (typeof titleKey === 'string') {
-        document.title = i18n.global.t(titleKey)
-      }
+      syncDocumentTitle(router.currentRoute.value.meta?.titleKey)
     },
     { immediate: true },
   )

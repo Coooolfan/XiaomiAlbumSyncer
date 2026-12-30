@@ -13,12 +13,11 @@ import org.noear.solon.annotation.Inject
 class SaToken {
 
     @Bean
-    // 避免 cookie 被跨端口共享
-    fun configSaToken(@Inject config: SaTokenConfig) {
-        val randomSuffix = (1..6)
-            .map { "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".random() }
-            .joinToString("")
-        config.tokenName = "XIAOMI-ALBUM-SYNCER-$randomSuffix"
+    fun configSaToken(@Inject config: SaTokenConfig, runtimeConfig: AppRuntimeConfig) {
+        val contextPath = runtimeConfig.normalizedContextPath()
+        if (contextPath != null) {
+            config.cookie.path = "$contextPath/"
+        }
     }
 
     @Bean
