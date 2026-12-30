@@ -7191,6 +7191,12 @@
       "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$Companion"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$UnixDomainSocket"
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$UnixDomainSocketFactory"
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$envProvider$1"
     },
     {
