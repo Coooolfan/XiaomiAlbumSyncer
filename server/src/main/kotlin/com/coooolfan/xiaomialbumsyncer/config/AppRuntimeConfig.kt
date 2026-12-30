@@ -18,14 +18,14 @@ class AppRuntimeConfig {
     @Inject(value = $$"${solon.app.unix-socket:}", required = false)
     private var configuredUnixSocketPath: String = ""
 
-    val platform: AppPlatform
-        get() = AppPlatform.fromWireValue(configuredPlatform)
+    var platform: AppPlatform = AppPlatform.STANDALONE
+        private set
 
-    val contextPath: String?
-        get() = normalizeContextPath(configuredContextPath)
+    var contextPath: String? = null
+        private set
 
-    val unixSocketPath: String?
-        get() = configuredUnixSocketPath.trim().takeIf { it.isNotEmpty() }
+    var unixSocketPath: String? = null
+        private set
 
     val isFnos: Boolean
         get() = platform == AppPlatform.FNOS
@@ -34,13 +34,20 @@ class AppRuntimeConfig {
         get() = platform.isGatewayAuth
 
     @Init
-    fun logRuntimeConfig() {
+    fun init() {
+        resolve()
         log.info(
             "运行环境配置: platform={}, contextPath={}, unixSocket={}",
             platform.wireValue,
             contextPath ?: "/",
             unixSocketPath ?: "(disabled)",
         )
+    }
+
+    private fun resolve() {
+        platform = AppPlatform.fromWireValue(configuredPlatform)
+        contextPath = normalizeContextPath(configuredContextPath)
+        unixSocketPath = configuredUnixSocketPath.trim().takeIf { it.isNotEmpty() }
     }
 
     companion object {
@@ -55,6 +62,7 @@ class AppRuntimeConfig {
                 configuredPlatform = rawPlatform
                 configuredContextPath = rawContextPath
                 configuredUnixSocketPath = rawUnixSocketPath
+                resolve()
             }
         }
 

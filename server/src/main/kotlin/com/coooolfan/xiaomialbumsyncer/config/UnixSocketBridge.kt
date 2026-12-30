@@ -1,6 +1,5 @@
 package com.coooolfan.xiaomialbumsyncer.config
 
-import com.coooolfan.xiaomialbumsyncer.App
 import org.noear.solon.Solon
 import org.noear.solon.annotation.Component
 import org.noear.solon.annotation.Destroy
@@ -29,7 +28,7 @@ class UnixSocketBridge(
     private val runtimeConfig: AppRuntimeConfig,
 ) : EventListener<AppLoadEndEvent> {
 
-    private val allowedSourcePorts = ConcurrentHashMap<Int, Boolean>()
+    private val allowedSourcePorts: MutableSet<Int> = ConcurrentHashMap.newKeySet()
     private val running = AtomicBoolean(false)
 
     @Volatile
@@ -38,12 +37,9 @@ class UnixSocketBridge(
     @Volatile
     private var boundSocketPath: Path? = null
 
-    private var shutdownHook: Thread? = null
-
     override fun onEvent(event: AppLoadEndEvent) {
         val rawSocketPath = runtimeConfig.unixSocketPath ?: return
-        val internalPort = App.internalHttpPort ?: Solon.cfg().serverPort()
-        start(Path.of(rawSocketPath), internalPort)
+        start(Path.of(rawSocketPath), Solon.cfg().serverPort())
     }
 
     fun start(socketPath: Path, targetPort: Int) {
@@ -59,14 +55,6 @@ class UnixSocketBridge(
 
             serverChannel = server
             boundSocketPath = socketPath
-
-            val hook = Thread({ stop() }, "uds-bridge-shutdown")
-            shutdownHook = hook
-            try {
-                Runtime.getRuntime().addShutdownHook(hook)
-            } catch (_: IllegalStateException) {
-                // JVM is already shutting down
-            }
 
             Thread.ofVirtual().name("uds-bridge-accept").start {
                 acceptLoop(server, targetPort)
@@ -84,12 +72,11 @@ class UnixSocketBridge(
     }
 
     internal fun isTrustedLoopbackOrigin(remoteIp: String?, remotePort: Int): Boolean {
-        if (remoteIp != LOOPBACK_IP) return false
-        return allowedSourcePorts.containsKey(remotePort)
+        return remoteIp == LOOPBACK_IP && remotePort in allowedSourcePorts
     }
 
     internal fun registerAllowedSourcePort(port: Int) {
-        allowedSourcePorts[port] = true
+        allowedSourcePorts.add(port)
     }
 
     internal fun unregisterAllowedSourcePort(port: Int) {
@@ -127,7 +114,7 @@ class UnixSocketBridge(
             target.bind(InetSocketAddress(LOOPBACK_IP, 0))
             val boundPort = (target.localAddress as InetSocketAddress).port
             localPort = boundPort
-            allowedSourcePorts[boundPort] = true
+            allowedSourcePorts.add(boundPort)
 
             target.connect(InetSocketAddress(LOOPBACK_IP, targetPort))
 
@@ -143,11 +130,9 @@ class UnixSocketBridge(
         } catch (e: IOException) {
             log.debug("UDS 桥接连接关闭: {}", e.message)
         } finally {
-            if (localPort != null) {
-                allowedSourcePorts.remove(localPort)
-            }
-            closeQuietly(upstream)
-            closeQuietly(client)
+            localPort?.let(allowedSourcePorts::remove)
+            try { upstream?.close() } catch (_: IOException) {}
+            try { client.close() } catch (_: IOException) {}
         }
     }
 
@@ -158,7 +143,7 @@ class UnixSocketBridge(
                 buffer.clear()
                 val read = source.read(buffer)
                 if (read < 0) {
-                    shutdownOutputQuietly(destination)
+                    try { destination.shutdownOutput() } catch (_: IOException) {}
                     return
                 }
                 if (read == 0) continue
@@ -168,7 +153,7 @@ class UnixSocketBridge(
                 }
             }
         } catch (_: IOException) {
-            closeQuietly(destination)
+            try { destination.close() } catch (_: IOException) {}
         }
     }
 
@@ -185,16 +170,7 @@ class UnixSocketBridge(
     @Destroy
     fun stop() {
         if (!running.compareAndSet(true, false)) return
-        val hook = shutdownHook
-        shutdownHook = null
-        if (hook != null && Thread.currentThread() !== hook) {
-            try {
-                Runtime.getRuntime().removeShutdownHook(hook)
-            } catch (_: IllegalStateException) {
-                // JVM is already shutting down
-            }
-        }
-        closeQuietly(serverChannel)
+        try { serverChannel?.close() } catch (_: IOException) {}
         serverChannel = null
         cleanupSocket()
         allowedSourcePorts.clear()
@@ -207,20 +183,6 @@ class UnixSocketBridge(
             Files.deleteIfExists(path)
         } catch (e: IOException) {
             log.warn("删除 UDS 文件失败: {}", path, e)
-        }
-    }
-
-    private fun shutdownOutputQuietly(channel: SocketChannel) {
-        try {
-            channel.shutdownOutput()
-        } catch (_: IOException) {
-        }
-    }
-
-    private fun closeQuietly(channel: AutoCloseable?) {
-        try {
-            channel?.close()
-        } catch (_: Exception) {
         }
     }
 

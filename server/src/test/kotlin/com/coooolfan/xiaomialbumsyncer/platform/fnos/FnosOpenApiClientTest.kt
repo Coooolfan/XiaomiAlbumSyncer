@@ -60,28 +60,59 @@ class FnosOpenApiClientTest {
     }
 
     @Test
-    fun parsesChunkedHttpResponseAndRejectsNonZeroCode() {
+    fun handlesChunkedResponseAndRejectsNonZeroCodeOverUnixSocket() {
         val body1 = """{"reqId":"1","code":0,"msg":"","data":{"paths":["/vol1/photos"]}}"""
         val chunkHex = body1.toByteArray(StandardCharsets.UTF_8).size.toString(16)
         val rawChunked = (
             "HTTP/1.1 200 OK\r\n" +
                 "Content-Type: application/json\r\n" +
                 "Transfer-Encoding: chunked\r\n" +
+                "Connection: close\r\n" +
                 "\r\n" +
                 "$chunkHex\r\n$body1\r\n0\r\n\r\n"
             ).toByteArray(StandardCharsets.UTF_8)
 
-        val client = FnosOpenApiClient(AppRuntimeConfig.forTest(rawPlatform = "fnos"), objectMapper)
-        val parsed = client.parseOpenApiResponse(rawChunked, FnosOpenApiClient.REQ_GET_SHARED_ACCESSIBLE_FOLDERS)
-        assertEquals(listOf("/vol1/photos"), FnosOpenApiClient.parseSharedAccessibleFolders(parsed!!))
-
         val errorBody = """{"reqId":"2","code":200003,"msg":"forbidden","data":{}}"""
         val rawError = (
             "HTTP/1.1 200 OK\r\n" +
+                "Content-Type: application/json\r\n" +
                 "Content-Length: ${errorBody.toByteArray(StandardCharsets.UTF_8).size}\r\n" +
+                "Connection: close\r\n" +
                 "\r\n$errorBody"
             ).toByteArray(StandardCharsets.UTF_8)
-        assertNull(client.parseOpenApiResponse(rawError, FnosOpenApiClient.REQ_GET_SHARED_ACCESSIBLE_FOLDERS))
+
+        val responses = ArrayDeque(listOf(rawChunked, rawError))
+        val tempDir = Files.createTempDirectory(Path.of("/tmp"), "xas-fnos-chunk-")
+        val socketPath = tempDir.resolve("api.sock")
+        val server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)
+        server.bind(UnixDomainSocketAddress.of(socketPath))
+
+        val serverThread = Thread.ofVirtual().start {
+            repeat(2) {
+                server.accept().use { channel ->
+                    val buf = ByteBuffer.allocate(4096)
+                    channel.read(buf)
+                    val out = ByteBuffer.wrap(responses.removeFirst())
+                    while (out.hasRemaining()) {
+                        channel.write(out)
+                    }
+                }
+            }
+        }
+
+        try {
+            val client = FnosOpenApiClient(AppRuntimeConfig.forTest(rawPlatform = "fnos"), objectMapper)
+            client.socketPath = socketPath
+            client.envProvider = { if (it == "TRIM_API_TOKEN") "token" else null }
+
+            assertEquals(listOf("/vol1/photos"), client.getSharedAccessibleFolders())
+            assertNull(client.getSharedAccessibleFolders())
+        } finally {
+            server.close()
+            serverThread.join(2000)
+            Files.deleteIfExists(socketPath)
+            Files.deleteIfExists(tempDir)
+        }
     }
 
     @Test

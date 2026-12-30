@@ -909,7 +909,7 @@
           "parameterTypes": []
         },
         {
-          "name": "logRuntimeConfig",
+          "name": "init",
           "parameterTypes": []
         }
       ]
@@ -7199,9 +7199,6 @@
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$Companion"
-    },
-    {
-      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$Companion$HttpResponsePayload"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$envProvider$1"
