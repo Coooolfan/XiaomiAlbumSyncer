@@ -44,7 +44,7 @@ class FnosGatewayAuthFilterTest {
     }
 
     private data class TestHarness(
-        val filter: FnosGatewayAuthGuard,
+        val filter: FnosGatewayAuthFilter,
         val bridge: UnixSocketBridge,
         val initCount: AtomicInteger,
         val loginCount: AtomicInteger,
@@ -55,7 +55,7 @@ class FnosGatewayAuthFilterTest {
         val bridge = UnixSocketBridge(runtimeConfig)
         val initCount = AtomicInteger(0)
         val loginCount = AtomicInteger(0)
-        val filter = FnosGatewayAuthGuard(
+        val filter = FnosGatewayAuthFilter.forTest(
             runtimeConfig = runtimeConfig,
             unixSocketBridge = bridge,
             ensureInitializedAction = { initCount.incrementAndGet() },

@@ -7,12 +7,8 @@ import { api, BASE_URL } from '../ApiInstance'
 import { useSystemConfigStore } from '@/stores/systemConfig'
 import { usePlatformStore } from '@/stores/platform'
 import type { SystemInfoResponse } from '@/__generated/model/static'
-import {
-  DEFAULT_SETTING_SECTION,
-  getVisibleSettingSectionGroups,
-  getVisibleSettingSectionKeys,
-} from '@/utils/settingSections'
-import { openExternalUrl } from '@/utils/fnosBridge'
+import { DEFAULT_SETTING_SECTION, getVisibleSettingSectionGroups } from '@/utils/settingSections'
+import { handleFnosExternalLink } from '@/utils/fnosBridge'
 
 const route = useRoute()
 const router = useRouter()
@@ -58,8 +54,8 @@ const isSettingsRoute = computed(() => isActive('/dashboard/setting'))
 const visibleSettingGroups = computed(() =>
   getVisibleSettingSectionGroups(gatewayAuth.value, isFnos.value),
 )
-const visibleSettingKeys = computed(() =>
-  getVisibleSettingSectionKeys(gatewayAuth.value, isFnos.value),
+const visibleSettingKeys = computed(
+  () => new Set(visibleSettingGroups.value.flatMap((g) => g.items.map((i) => i.key))),
 )
 
 const activeSettingSection = computed(() => {
@@ -109,12 +105,6 @@ async function logout() {
     loggingOut.value = false
     window.location.href = `${BASE_URL}/`
   }
-}
-
-function handleExternalLink(event: MouseEvent, url: string) {
-  if (!isFnos.value) return
-  event.preventDefault()
-  void openExternalUrl(url)
 }
 
 const versionTag = computed(() => {
@@ -236,7 +226,9 @@ const runtimeLabel = computed(() => {
             rel="noopener noreferrer"
             class="ml-auto text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors"
             aria-label="GitHub"
-            @click="handleExternalLink($event, 'https://github.com/coooolfan/xiaomialbumsyncer')"
+            @click="
+              handleFnosExternalLink($event, 'https://github.com/coooolfan/xiaomialbumsyncer')
+            "
           >
             <i class="pi pi-github text-[14px]" />
           </a>

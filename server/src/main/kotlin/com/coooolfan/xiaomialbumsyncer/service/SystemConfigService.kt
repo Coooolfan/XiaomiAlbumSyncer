@@ -43,27 +43,11 @@ class SystemConfigService(
 
     fun initConfig(create: SystemConfigInit) {
         if (isInit()) throw IllegalStateException("System is already initialized")
-
-        sql.saveCommand(SystemConfig {
-            id = CONFIG_ID
-            password = hashPwd(create.password)
-            exifToolPath = "exiftool"
-            assetsDateMapTimeZone = "Asia/Shanghai"
-            notifyConfig = NotifyConfig(
-                url = "",
-                headers = emptyMap(),
-                body = "",
-                dailySummaryBody = null,
-                dailySummaryCron = null,
-                dailySummaryTimeZone = null,
-                passTokenExpiredBody = null
-            )
-            starNoticeDismissed = false
-            passwordLoginEnabled = true
-            passkeyLoginEnabled = true
-            oidcLoginEnabled = false
-            oidcConfig = OidcConfig()
-        }, SaveMode.INSERT_ONLY).execute()
+        insertDefaultConfig(
+            rawPassword = create.password,
+            timeZone = "Asia/Shanghai",
+            localAuthEnabled = true,
+        )
     }
 
     /**
@@ -78,29 +62,41 @@ class SystemConfigService(
         val defaultTimeZone = TimeZone.getDefault().id.takeIf { it.isNotBlank() } ?: "Asia/Shanghai"
 
         try {
-            sql.saveCommand(SystemConfig {
-                id = CONFIG_ID
-                password = hashPwd(randomPassword)
-                exifToolPath = "exiftool"
-                assetsDateMapTimeZone = defaultTimeZone
-                notifyConfig = NotifyConfig(
-                    url = "",
-                    headers = emptyMap(),
-                    body = "",
-                    dailySummaryBody = null,
-                    dailySummaryCron = null,
-                    dailySummaryTimeZone = null,
-                    passTokenExpiredBody = null
-                )
-                starNoticeDismissed = false
-                passwordLoginEnabled = false
-                passkeyLoginEnabled = false
-                oidcLoginEnabled = false
-                oidcConfig = OidcConfig()
-            }, SaveMode.INSERT_ONLY).execute()
+            insertDefaultConfig(
+                rawPassword = randomPassword,
+                timeZone = defaultTimeZone,
+                localAuthEnabled = false,
+            )
         } catch (e: Exception) {
             if (!isInit()) throw e
         }
+    }
+
+    private fun insertDefaultConfig(
+        rawPassword: String,
+        timeZone: String,
+        localAuthEnabled: Boolean,
+    ) {
+        sql.saveCommand(SystemConfig {
+            id = CONFIG_ID
+            password = hashPwd(rawPassword)
+            exifToolPath = "exiftool"
+            assetsDateMapTimeZone = timeZone
+            notifyConfig = NotifyConfig(
+                url = "",
+                headers = emptyMap(),
+                body = "",
+                dailySummaryBody = null,
+                dailySummaryCron = null,
+                dailySummaryTimeZone = null,
+                passTokenExpiredBody = null
+            )
+            starNoticeDismissed = false
+            passwordLoginEnabled = localAuthEnabled
+            passkeyLoginEnabled = localAuthEnabled
+            oidcLoginEnabled = false
+            oidcConfig = OidcConfig()
+        }, SaveMode.INSERT_ONLY).execute()
     }
 
     fun verifyPassword(password: String) {

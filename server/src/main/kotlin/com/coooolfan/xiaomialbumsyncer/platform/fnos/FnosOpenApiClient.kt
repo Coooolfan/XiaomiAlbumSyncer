@@ -28,13 +28,6 @@ class FnosOpenApiClient(
     internal var envProvider: (String) -> String? = System::getenv
     internal var timeoutMs: Long = DEFAULT_TIMEOUT_MS
 
-    fun isAvailable(): Boolean {
-        if (!runtimeConfig.isFnos) return false
-        val token = envProvider(ENV_API_TOKEN)?.trim()
-        if (token.isNullOrEmpty()) return false
-        return Files.exists(socketPath)
-    }
-
     /**
      * 实时查询当前应用已授权的共享目录列表。
      * 返回 null 表示开放 API 不可用或调用失败；返回空列表表示尚无已授权目录。
@@ -173,7 +166,6 @@ class FnosOpenApiClient(
 
         internal data class HttpResponsePayload(
             val statusCode: Int,
-            val headers: Map<String, String>,
             val body: ByteArray,
         )
 
@@ -214,7 +206,7 @@ class FnosOpenApiClient(
                 }
             }
 
-            return HttpResponsePayload(statusCode, headers, body)
+            return HttpResponsePayload(statusCode, body)
         }
 
         internal fun parseSharedAccessibleFolders(data: JsonNode): List<String> {

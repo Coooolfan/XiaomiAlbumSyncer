@@ -4,7 +4,6 @@ import com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.KotlinModule
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -90,7 +89,6 @@ class FnosOpenApiClientTest {
         val client = FnosOpenApiClient(AppRuntimeConfig.forTest(rawPlatform = "standalone"), objectMapper)
         client.envProvider = { if (it == "TRIM_API_TOKEN") "secret-token" else null }
 
-        assertFalse(client.isAvailable())
         assertNull(client.getSharedAccessibleFolders())
         assertNull(client.convertPaths(listOf("/vol1/1000/photo"), "zh-CN"))
     }
@@ -137,7 +135,6 @@ class FnosOpenApiClientTest {
                 }
             }
 
-            assertTrue(client.isAvailable())
             val folders = client.getSharedAccessibleFolders()
             assertEquals(listOf("/vol1/1000/Photos"), folders)
 

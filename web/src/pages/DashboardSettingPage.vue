@@ -3,12 +3,7 @@ import { computed, defineAsyncComponent, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
-import {
-  DEFAULT_SETTING_SECTION,
-  getVisibleSettingSectionGroups,
-  getVisibleSettingSectionItems,
-  getVisibleSettingSectionKeys,
-} from '@/utils/settingSections'
+import { DEFAULT_SETTING_SECTION, getVisibleSettingSectionGroups } from '@/utils/settingSections'
 import { usePlatformStore } from '@/stores/platform'
 import SystemConfigCard from '@/components/settings/SystemConfigCard.vue'
 
@@ -20,8 +15,8 @@ const { gatewayAuth, isFnos } = storeToRefs(usePlatformStore())
 const visibleGroups = computed(() =>
   getVisibleSettingSectionGroups(gatewayAuth.value, isFnos.value),
 )
-const visibleItems = computed(() => getVisibleSettingSectionItems(gatewayAuth.value, isFnos.value))
-const visibleKeys = computed(() => getVisibleSettingSectionKeys(gatewayAuth.value, isFnos.value))
+const visibleItems = computed(() => visibleGroups.value.flatMap((g) => g.items))
+const visibleKeys = computed(() => new Set(visibleItems.value.map((i) => i.key)))
 
 const sectionComponents: Record<string, Component> = {
   system: SystemConfigCard,

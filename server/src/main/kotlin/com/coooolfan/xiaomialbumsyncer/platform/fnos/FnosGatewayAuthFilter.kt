@@ -14,13 +14,18 @@ import org.noear.solon.core.handle.Result
 import org.slf4j.LoggerFactory
 
 @Component(index = 10)
-class FnosGatewayAuthFilter(
-    runtimeConfig: AppRuntimeConfig,
-    unixSocketBridge: UnixSocketBridge,
-    systemConfigService: SystemConfigService,
+class FnosGatewayAuthFilter private constructor(
+    private val runtimeConfig: AppRuntimeConfig,
+    private val unixSocketBridge: UnixSocketBridge,
+    private val ensureInitializedAction: () -> Unit,
+    private val ensureLoggedInAction: () -> Unit,
 ) : Filter, EventListener<AppLoadEndEvent> {
 
-    private val guard = FnosGatewayAuthGuard(
+    constructor(
+        runtimeConfig: AppRuntimeConfig,
+        unixSocketBridge: UnixSocketBridge,
+        systemConfigService: SystemConfigService,
+    ) : this(
         runtimeConfig = runtimeConfig,
         unixSocketBridge = unixSocketBridge,
         ensureInitializedAction = { systemConfigService.ensureInitializedForGateway() },
@@ -31,61 +36,15 @@ class FnosGatewayAuthFilter(
         },
     )
 
-    override fun onEvent(event: AppLoadEndEvent) {
-        guard.onStartup()
-    }
-
-    override fun doFilter(ctx: Context, chain: FilterChain) {
-        guard.doFilter(ctx, chain)
-    }
-
-    companion object {
-        const val HEADER_USER_ID = "X-Trim-Userid"
-        const val HEADER_IS_ADMIN = "X-Trim-Isadmin"
-        const val HEADER_USERNAME = "X-Trim-Username"
-
-        fun isDisabledLocalAuthEndpoint(method: String, path: String): Boolean {
-            val normalizedPath = path.trimEnd('/').ifEmpty { "/" }
-            val upperMethod = method.uppercase()
-
-            if (normalizedPath == "/api/token" || normalizedPath.startsWith("/api/token/")) {
-                return true
-            }
-            if (normalizedPath == "/api/passkey" || normalizedPath.startsWith("/api/passkey/")) {
-                return true
-            }
-            if (normalizedPath == "/api/oidc" || normalizedPath.startsWith("/api/oidc/")) {
-                return true
-            }
-            if (normalizedPath == "/api/system-config" && upperMethod == "POST") {
-                return true
-            }
-            if (normalizedPath == "/api/system-config/password") {
-                return true
-            }
-            if (normalizedPath == "/api/auth/settings") {
-                return true
-            }
-            return false
-        }
-    }
-}
-
-internal class FnosGatewayAuthGuard(
-    private val runtimeConfig: AppRuntimeConfig,
-    private val unixSocketBridge: UnixSocketBridge,
-    private val ensureInitializedAction: () -> Unit,
-    private val ensureLoggedInAction: () -> Unit,
-) {
     @Volatile
     private var gatewayInitialized = false
 
-    fun onStartup() {
+    override fun onEvent(event: AppLoadEndEvent) {
         if (!runtimeConfig.isFnos) return
         ensureGatewayInitialized()
     }
 
-    fun doFilter(ctx: Context, chain: FilterChain) {
+    override fun doFilter(ctx: Context, chain: FilterChain) {
         if (!runtimeConfig.isFnos) {
             chain.doFilter(ctx)
             return
@@ -102,13 +61,13 @@ internal class FnosGatewayAuthGuard(
             return
         }
 
-        val isAdmin = ctx.header(FnosGatewayAuthFilter.HEADER_IS_ADMIN)?.trim().equals("true", ignoreCase = true)
+        val isAdmin = ctx.header(HEADER_IS_ADMIN)?.trim().equals("true", ignoreCase = true)
         if (!isAdmin) {
             log.warn(
                 "拒绝非管理员网关请求: userId={}, username={}, isAdmin={}, path={}",
-                ctx.header(FnosGatewayAuthFilter.HEADER_USER_ID),
-                ctx.header(FnosGatewayAuthFilter.HEADER_USERNAME),
-                ctx.header(FnosGatewayAuthFilter.HEADER_IS_ADMIN),
+                ctx.header(HEADER_USER_ID),
+                ctx.header(HEADER_USERNAME),
+                ctx.header(HEADER_IS_ADMIN),
                 ctx.pathNew(),
             )
             rejectForbidden(ctx, "仅飞牛管理员可访问此应用")
@@ -117,7 +76,7 @@ internal class FnosGatewayAuthGuard(
 
         val path = ctx.pathNew()
         val method = ctx.method().uppercase()
-        if (FnosGatewayAuthFilter.isDisabledLocalAuthEndpoint(method, path)) {
+        if (isDisabledLocalAuthEndpoint(method, path)) {
             rejectForbidden(ctx, "飞牛原生模式下已禁用本地认证接口")
             return
         }
@@ -148,6 +107,32 @@ internal class FnosGatewayAuthGuard(
     }
 
     companion object {
-        private val log = LoggerFactory.getLogger(FnosGatewayAuthGuard::class.java)
+        private val log = LoggerFactory.getLogger(FnosGatewayAuthFilter::class.java)
+
+        const val HEADER_USER_ID = "X-Trim-Userid"
+        const val HEADER_IS_ADMIN = "X-Trim-Isadmin"
+        const val HEADER_USERNAME = "X-Trim-Username"
+
+        private val DISABLED_PREFIXES = listOf("/api/token", "/api/passkey", "/api/oidc")
+        private val DISABLED_EXACT_PATHS = setOf("/api/system-config/password", "/api/auth/settings")
+
+        internal fun forTest(
+            runtimeConfig: AppRuntimeConfig,
+            unixSocketBridge: UnixSocketBridge,
+            ensureInitializedAction: () -> Unit,
+            ensureLoggedInAction: () -> Unit,
+        ): FnosGatewayAuthFilter = FnosGatewayAuthFilter(
+            runtimeConfig = runtimeConfig,
+            unixSocketBridge = unixSocketBridge,
+            ensureInitializedAction = ensureInitializedAction,
+            ensureLoggedInAction = ensureLoggedInAction,
+        )
+
+        fun isDisabledLocalAuthEndpoint(method: String, path: String): Boolean {
+            val normalizedPath = path.trimEnd('/').ifEmpty { "/" }
+            return DISABLED_PREFIXES.any { normalizedPath == it || normalizedPath.startsWith("$it/") } ||
+                normalizedPath in DISABLED_EXACT_PATHS ||
+                (normalizedPath == "/api/system-config" && method.equals("POST", ignoreCase = true))
+        }
     }
 }

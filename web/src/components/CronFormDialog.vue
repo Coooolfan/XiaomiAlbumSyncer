@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue'
+import { computed, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { storeToRefs } from 'pinia'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
@@ -16,21 +15,13 @@ import Panel from 'primevue/panel'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import Tag from 'primevue/tag'
-import { useToast } from 'primevue/usetoast'
 import ProviderTag from '@/components/ProviderTag.vue'
 import ExpressionPathHelp from '@/components/ExpressionPathHelp.vue'
 import OptionCard from '@/components/OptionCard.vue'
 import CronHelp from '@/components/CronHelp.vue'
 import CronExpressionBuilder from '@/components/CronExpressionBuilder.vue'
-import { api } from '@/ApiInstance'
-import { usePlatformStore } from '@/stores/platform'
-import {
-  authorizeFnosSharedFolder,
-  isPathWithinAuthorizedFolders,
-  normalizePosixPath,
-  openFnosAppSetting,
-  pickFnosSharedFolder,
-} from '@/utils/fnosBridge'
+import { useFnosTargetPath } from '@/composables/useFnosTargetPath'
+import { openFnosAppSetting } from '@/utils/fnosBridge'
 import { parseCron } from '@/utils/cronBuilder'
 import { DEFAULT_DOWNLOAD_PATH } from '@/utils/crontabForm'
 import type { CloudProvider, CrontabSyncMode } from '@/__generated/model/enums'
@@ -55,9 +46,7 @@ const emit = defineEmits<{
   (e: 'submit'): void
 }>()
 
-const { t, locale } = useI18n()
-const toast = useToast()
-const { isFnos } = storeToRefs(usePlatformStore())
+const { t } = useI18n()
 
 const visibleProxy = computed({
   get: () => props.visible,
@@ -181,186 +170,25 @@ watch(formErrors, (errors) => {
 // 仅切换路径输入的提示和帮助内容，提交时由 targetPath 本身是否含插值决定
 const useExpressionPath = ref(false)
 
-// fnOS 共享目录授权状态与语义化路径（仅 isFnos 为 true 时启用）
-const fnosSharedFolders = ref<string[]>([])
-const fnosSharedFoldersLoaded = ref(false)
-const fnosPickingFolder = ref(false)
-const fnosAuthorizingFolder = ref(false)
-const fnosSemanticPath = ref<string | null>(null)
-let fnosConvertTimer: number | undefined
-let fnosConvertSeq = 0
-
-const fnosDisplayPath = computed(() => {
-  if (fnosSemanticPath.value) return fnosSemanticPath.value
-  const rawPath = form.value.config.targetPath.trim()
-  if (!rawPath) return ''
-  if (
-    !props.isEditing &&
-    rawPath === DEFAULT_DOWNLOAD_PATH &&
-    fnosSharedFoldersLoaded.value &&
-    !isPathWithinAuthorizedFolders(rawPath, fnosSharedFolders.value)
-  ) {
-    return ''
-  }
-  return rawPath
-})
-
-const fnosFixedPathUnauthorized = computed(() => {
-  if (!isFnos.value || !fnosSharedFoldersLoaded.value || useExpressionPath.value) return false
-  const rawPath = form.value.config.targetPath.trim()
-  if (!rawPath || !rawPath.startsWith('/') || rawPath.includes('${')) return false
-  return !isPathWithinAuthorizedFolders(rawPath, fnosSharedFolders.value)
-})
-
-async function refreshFnosSharedFolders() {
-  if (!isFnos.value) return
-  try {
-    const resp = await api.fnosController.getSharedFolders()
-    fnosSharedFolders.value = [...resp.paths]
-    fnosSharedFoldersLoaded.value = resp.available || resp.paths.length > 0
-    if (
-      !props.isEditing &&
-      !useExpressionPath.value &&
-      form.value.config.targetPath === DEFAULT_DOWNLOAD_PATH &&
-      fnosSharedFoldersLoaded.value &&
-      !isPathWithinAuthorizedFolders(DEFAULT_DOWNLOAD_PATH, fnosSharedFolders.value)
-    ) {
-      form.value.config = {
-        ...form.value.config,
-        targetPath: fnosSharedFolders.value[0] ?? '',
-      }
-    }
-  } catch (error) {
-    console.warn('获取飞牛共享授权目录失败:', error)
-    fnosSharedFoldersLoaded.value = false
-  }
-}
-
-function clearFnosConvertTimer() {
-  if (fnosConvertTimer !== undefined) {
-    window.clearTimeout(fnosConvertTimer)
-    fnosConvertTimer = undefined
-  }
-}
-
-function scheduleFnosPathConvert() {
-  clearFnosConvertTimer()
-  fnosConvertSeq += 1
-
-  if (!isFnos.value || !props.visible || useExpressionPath.value) {
-    fnosSemanticPath.value = null
-    return
-  }
-
-  const rawPath = form.value.config.targetPath.trim()
-  if (!rawPath || !rawPath.startsWith('/') || rawPath.includes('${')) {
-    fnosSemanticPath.value = null
-    return
-  }
-
-  const normalized = normalizePosixPath(rawPath)
-  const reqSeq = fnosConvertSeq
-  fnosConvertTimer = window.setTimeout(async () => {
-    try {
-      const resp = await api.fnosController.convertPaths({
-        body: { paths: [normalized], language: locale.value },
-      })
-      if (reqSeq !== fnosConvertSeq) return
-      const matched = resp.items.find((item) => item.path === normalized) ?? resp.items[0]
-      fnosSemanticPath.value = matched?.semanticPath ?? null
-    } catch {
-      if (reqSeq === fnosConvertSeq) fnosSemanticPath.value = null
-    }
-  }, 250)
-}
-
-async function handleFnosPickFolder() {
-  if (!isFnos.value || fnosPickingFolder.value) return
-  fnosPickingFolder.value = true
-  try {
-    const result = await pickFnosSharedFolder()
-    if (result.status === 'success' && result.paths[0]) {
-      form.value.config = { ...form.value.config, targetPath: result.paths[0] }
-      await refreshFnosSharedFolders()
-      scheduleFnosPathConvert()
-    } else if (result.status === 'error') {
-      toast.add({
-        severity: 'error',
-        summary: t('cronform.fnos.authFailed'),
-        detail: result.error || t('cronform.fnos.authFailedDetail'),
-        life: 3000,
-      })
-    }
-  } finally {
-    fnosPickingFolder.value = false
-  }
-}
-
-async function handleFnosReauthorizePath() {
-  const rawPath = form.value.config.targetPath.trim()
-  if (!isFnos.value || !rawPath || fnosAuthorizingFolder.value) return
-  fnosAuthorizingFolder.value = true
-  try {
-    const result = await authorizeFnosSharedFolder(normalizePosixPath(rawPath))
-    await refreshFnosSharedFolders()
-    if (result.status === 'success') {
-      toast.add({
-        severity: 'success',
-        summary: t('cronform.fnos.authSuccess'),
-        life: 2500,
-      })
-    } else if (result.status === 'error') {
-      toast.add({
-        severity: 'error',
-        summary: t('cronform.fnos.authFailed'),
-        detail: result.error || t('cronform.fnos.authFailedDetail'),
-        life: 3000,
-      })
-    }
-  } finally {
-    fnosAuthorizingFolder.value = false
-  }
-}
-
-async function handleFnosAuthorizeParentFolder() {
-  if (!isFnos.value || fnosPickingFolder.value) return
-  fnosPickingFolder.value = true
-  try {
-    const result = await pickFnosSharedFolder()
-    if (result.status === 'success') {
-      await refreshFnosSharedFolders()
-      toast.add({
-        severity: 'success',
-        summary: t('cronform.fnos.parentAuthorized'),
-        life: 2500,
-      })
-    } else if (result.status === 'error') {
-      toast.add({
-        severity: 'error',
-        summary: t('cronform.fnos.authFailed'),
-        detail: result.error || t('cronform.fnos.authFailedDetail'),
-        life: 3000,
-      })
-    }
-  } finally {
-    fnosPickingFolder.value = false
-  }
-}
-
-async function handleFnosOpenAppSetting() {
-  if (!isFnos.value) return
-  await openFnosAppSetting()
-}
-
-watch(
-  [() => form.value.config.targetPath, useExpressionPath, locale, () => props.visible, isFnos],
-  () => {
-    scheduleFnosPathConvert()
+const {
+  isFnos,
+  pickingFolder: fnosPickingFolder,
+  authorizingFolder: fnosAuthorizingFolder,
+  displayPath: fnosDisplayPath,
+  fixedPathUnauthorized: fnosFixedPathUnauthorized,
+  pickFolder: handleFnosPickFolder,
+  reauthorizePath: handleFnosReauthorizePath,
+  authorizeParentFolder: handleFnosAuthorizeParentFolder,
+  onDialogOpen: onFnosDialogOpen,
+  onDialogClose: onFnosDialogClose,
+} = useFnosTargetPath({
+  getTargetPath: () => form.value.config.targetPath,
+  setTargetPath: (path) => {
+    form.value.config = { ...form.value.config, targetPath: path }
   },
-)
-
-onBeforeUnmount(() => {
-  clearFnosConvertTimer()
+  isEditing: () => props.isEditing,
+  visible: () => props.visible,
+  useExpressionPath,
 })
 
 const targetPathPlaceholder = computed(() => {
@@ -420,15 +248,11 @@ watch(
       slideDir.value = 'slide-left'
       useExpressionPath.value = form.value.config.targetPath.includes('${')
       cronInputMode.value = parseCron(form.value.config.expression) ? 'visual' : 'raw'
-      if (isFnos.value) {
-        void refreshFnosSharedFolders()
-        scheduleFnosPathConvert()
-      }
+      onFnosDialogOpen()
       return
     }
     activeHelp.value = null
-    clearFnosConvertTimer()
-    fnosSemanticPath.value = null
+    onFnosDialogClose()
   },
   { immediate: true },
 )
@@ -854,7 +678,7 @@ watch(
                       severity="secondary"
                       text
                       size="small"
-                      @click="handleFnosOpenAppSetting"
+                      @click="openFnosAppSetting"
                     />
                   </div>
                 </div>

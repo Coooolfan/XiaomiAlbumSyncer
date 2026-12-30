@@ -130,6 +130,21 @@ function resolveStepStatus(value?: boolean) {
     : { severity: 'warn' as const, label: t('schedule.status.incomplete') }
 }
 
+const stepColumns = computed(() => [
+  { key: 'downloadCompleted' as const, label: t('schedule.details.colDownload'), width: '6rem' },
+  { key: 'sha1Verified' as const, label: 'SHA1', width: '6rem' },
+  { key: 'exifFilled' as const, label: 'EXIF', width: '6rem' },
+  { key: 'fsTimeUpdated' as const, label: t('schedule.details.colFsTime'), width: '7rem' },
+])
+
+function resolveStepBadges(item: CrontabHistoryDetail) {
+  return stepColumns.value.map((col) => ({
+    key: col.key,
+    colLabel: col.label,
+    ...resolveStepStatus(item[col.key]),
+  }))
+}
+
 function handlePage(event: { page?: number; rows?: number }) {
   emit('page', {
     pageIndex: event.page ?? 0,
@@ -244,24 +259,11 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
 
             <div class="flex flex-wrap items-center gap-1.5">
               <Tag
+                v-for="badge in resolveStepBadges(item)"
+                :key="badge.key"
                 class="!text-xs"
-                :severity="resolveStepStatus(item.downloadCompleted).severity"
-                :value="`${t('schedule.details.colDownload')}: ${resolveStepStatus(item.downloadCompleted).label}`"
-              />
-              <Tag
-                class="!text-xs"
-                :severity="resolveStepStatus(item.sha1Verified).severity"
-                :value="`SHA1: ${resolveStepStatus(item.sha1Verified).label}`"
-              />
-              <Tag
-                class="!text-xs"
-                :severity="resolveStepStatus(item.exifFilled).severity"
-                :value="`EXIF: ${resolveStepStatus(item.exifFilled).label}`"
-              />
-              <Tag
-                class="!text-xs"
-                :severity="resolveStepStatus(item.fsTimeUpdated).severity"
-                :value="`${t('schedule.details.colFsTime')}: ${resolveStepStatus(item.fsTimeUpdated).label}`"
+                :severity="badge.severity"
+                :value="`${badge.colLabel}: ${badge.label}`"
               />
             </div>
 
@@ -356,42 +358,17 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
             </template>
           </Column>
 
-          <Column :header="t('schedule.details.colDownload')" style="width: 6rem">
+          <Column
+            v-for="col in stepColumns"
+            :key="col.key"
+            :header="col.label"
+            :style="{ width: col.width }"
+          >
             <template #body="{ data }">
               <Tag
                 :class="stepTagClass"
-                :severity="resolveStepStatus(data.downloadCompleted).severity"
-                :value="resolveStepStatus(data.downloadCompleted).label"
-              />
-            </template>
-          </Column>
-
-          <Column header="SHA1" style="width: 6rem">
-            <template #body="{ data }">
-              <Tag
-                :class="stepTagClass"
-                :severity="resolveStepStatus(data.sha1Verified).severity"
-                :value="resolveStepStatus(data.sha1Verified).label"
-              />
-            </template>
-          </Column>
-
-          <Column header="EXIF" style="width: 6rem">
-            <template #body="{ data }">
-              <Tag
-                :class="stepTagClass"
-                :severity="resolveStepStatus(data.exifFilled).severity"
-                :value="resolveStepStatus(data.exifFilled).label"
-              />
-            </template>
-          </Column>
-
-          <Column :header="t('schedule.details.colFsTime')" style="width: 7rem">
-            <template #body="{ data }">
-              <Tag
-                :class="stepTagClass"
-                :severity="resolveStepStatus(data.fsTimeUpdated).severity"
-                :value="resolveStepStatus(data.fsTimeUpdated).label"
+                :severity="resolveStepStatus(data[col.key]).severity"
+                :value="resolveStepStatus(data[col.key]).label"
               />
             </template>
           </Column>

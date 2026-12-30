@@ -1,24 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { storeToRefs } from 'pinia'
 import Tag from 'primevue/tag'
 import SettingSection from '@/components/settings/SettingSection.vue'
 import { api } from '@/ApiInstance'
-import { usePlatformStore } from '@/stores/platform'
-import { openExternalUrl } from '@/utils/fnosBridge'
+import { handleFnosExternalLink } from '@/utils/fnosBridge'
 import type { SystemInfoResponse } from '@/__generated/model/static'
 
 const { t } = useI18n()
-const { isFnos } = storeToRefs(usePlatformStore())
 const systemInfo = ref<SystemInfoResponse | null>(null)
 const repoUrl = 'https://github.com/coooolfan/xiaomialbumsyncer'
-
-function handleExternalLink(event: MouseEvent, url: string) {
-  if (!isFnos.value) return
-  event.preventDefault()
-  void openExternalUrl(url)
-}
 
 onMounted(async () => {
   try {
@@ -156,7 +147,7 @@ const backendCore = computed(() => [
           :href="`${docsBaseUrl}/web/docs/DEPENDENCIES.md`"
           target="_blank"
           rel="noopener noreferrer"
-          @click="handleExternalLink($event, `${docsBaseUrl}/web/docs/DEPENDENCIES.md`)"
+          @click="handleFnosExternalLink($event, `${docsBaseUrl}/web/docs/DEPENDENCIES.md`)"
           >web/docs/DEPENDENCIES.md</a
         >{{ t('settings.openSource.depsListAnd')
         }}<a
@@ -164,7 +155,7 @@ const backendCore = computed(() => [
           :href="`${docsBaseUrl}/server/docs/DEPENDENCIES.md`"
           target="_blank"
           rel="noopener noreferrer"
-          @click="handleExternalLink($event, `${docsBaseUrl}/server/docs/DEPENDENCIES.md`)"
+          @click="handleFnosExternalLink($event, `${docsBaseUrl}/server/docs/DEPENDENCIES.md`)"
           >server/docs/DEPENDENCIES.md</a
         >{{ t('settings.openSource.depsListTail') }}
       </p>

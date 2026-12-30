@@ -76,10 +76,6 @@ async function ensureSdk(): Promise<TrimApp | null> {
   return sdkInitPromise
 }
 
-export function isFnosBridgeActive(): boolean {
-  return fnosActive
-}
-
 export async function initFnosBridge(callbacks: FnosBridgeCallbacks = {}): Promise<void> {
   fnosActive = true
   const sdk = await ensureSdk()
@@ -128,9 +124,10 @@ export function syncFnosWindowTitle(title: string): void {
   })
 }
 
-export async function openExternalUrl(url: string): Promise<void> {
-  if (fnosActive) {
-    const sdk = await ensureSdk()
+export function handleFnosExternalLink(event: MouseEvent, url: string): void {
+  if (!fnosActive) return
+  event.preventDefault()
+  void ensureSdk().then(async (sdk) => {
     if (sdk) {
       try {
         await sdk.openURL(url, '_blank')
@@ -139,8 +136,8 @@ export async function openExternalUrl(url: string): Promise<void> {
         console.warn('fnOS openURL failed, falling back to window.open:', error)
       }
     }
-  }
-  window.open(url, '_blank', 'noopener,noreferrer')
+    window.open(url, '_blank', 'noopener,noreferrer')
+  })
 }
 
 export async function openFnosFileManager(dirPath: string): Promise<boolean> {
@@ -229,54 +226,17 @@ async function runStandaloneAppAuth<TMethod extends AppAuthMethod>(
   })
 }
 
-export async function pickFnosSharedFolder(): Promise<FnosPickFolderResult> {
-  const sdk = await ensureSdk()
-  if (!sdk) {
-    return { status: 'error', paths: [], error: 'SDK unavailable' }
-  }
-
-  const sidebarGroup: Array<'myFiles' | 'otherShare' | 'favorites'> = [
-    'myFiles',
-    'otherShare',
-    'favorites',
-  ]
-
-  try {
-    if (sdk.isStandaloneWeb) {
-      const result = await runStandaloneAppAuth(sdk, 'pickSharedFile', { sidebarGroup })
-      if (!result || result.status === 'cancel') {
-        return { status: 'cancel', paths: [] }
-      }
-      if (result.status === 'error') {
-        return { status: 'error', paths: [], error: result.error }
-      }
-      const paths = (result.path ?? []).filter(
-        (p): p is string => typeof p === 'string' && p.length > 0,
-      )
-      return paths.length > 0 ? { status: 'success', paths } : { status: 'cancel', paths: [] }
-    }
-
-    const resp = await sdk.pickSharedFile({ sidebarGroup })
-    if (!resp) {
-      return { status: 'cancel', paths: [] }
-    }
-    if (resp.code !== 0) {
-      return { status: 'error', paths: [], error: resp.msg }
-    }
-    const paths = Array.isArray(resp.data) ? resp.data.filter(Boolean) : []
-    return paths.length > 0 ? { status: 'success', paths } : { status: 'cancel', paths: [] }
-  } catch (error) {
-    return {
-      status: 'error',
-      paths: [],
-      error: error instanceof Error ? error.message : String(error),
-    }
-  }
-}
-
-export async function authorizeFnosSharedFolder(
-  targetPath: string,
-): Promise<FnosAuthorizeFolderResult> {
+async function runFolderAuth<TMethod extends AppAuthMethod, TData>(
+  method: TMethod,
+  standaloneParams: Omit<AppAuthParams<TMethod>, 'appName' | 'redirectUri' | 'state'>,
+  hostCall: (
+    sdk: TrimApp,
+  ) => Promise<{ code?: number; msg?: string; data?: unknown } | null | undefined>,
+  extractStandalone: (result: AppAuthResult) => TData | null,
+  extractHost: (data: unknown) => TData | null,
+): Promise<
+  { status: 'success'; data: TData } | { status: 'cancel' } | { status: 'error'; error?: string }
+> {
   const sdk = await ensureSdk()
   if (!sdk) {
     return { status: 'error', error: 'SDK unavailable' }
@@ -284,31 +244,66 @@ export async function authorizeFnosSharedFolder(
 
   try {
     if (sdk.isStandaloneWeb) {
-      const result = await runStandaloneAppAuth(sdk, 'authorizeSharedFile', { path: targetPath })
-      if (!result || result.status === 'cancel') {
-        return { status: 'cancel' }
-      }
-      if (result.status === 'error') {
-        return { status: 'error', error: result.error }
-      }
-      return { status: 'success' }
+      const result = await runStandaloneAppAuth(sdk, method, standaloneParams)
+      if (!result || result.status === 'cancel') return { status: 'cancel' }
+      if (result.status === 'error') return { status: 'error', error: result.error }
+      const data = extractStandalone(result)
+      return data !== null ? { status: 'success', data } : { status: 'cancel' }
     }
 
-    const resp = await sdk.authorizeSharedFile(targetPath)
-    if (!resp) {
-      return { status: 'cancel' }
-    }
-    if (resp.code !== 0) {
-      return { status: 'error', error: resp.msg }
-    }
-    const granted = Array.isArray(resp.data) ? resp.data.length > 0 : Boolean(resp.data)
-    return granted ? { status: 'success' } : { status: 'cancel' }
+    const resp = await hostCall(sdk)
+    if (!resp) return { status: 'cancel' }
+    if (resp.code !== 0) return { status: 'error', error: resp.msg }
+    const data = extractHost(resp.data)
+    return data !== null ? { status: 'success', data } : { status: 'cancel' }
   } catch (error) {
     return {
       status: 'error',
       error: error instanceof Error ? error.message : String(error),
     }
   }
+}
+
+export async function pickFnosSharedFolder(): Promise<FnosPickFolderResult> {
+  const sidebarGroup: Array<'myFiles' | 'otherShare' | 'favorites'> = [
+    'myFiles',
+    'otherShare',
+    'favorites',
+  ]
+
+  const res = await runFolderAuth(
+    'pickSharedFile',
+    { sidebarGroup },
+    (sdk) => sdk.pickSharedFile({ sidebarGroup }),
+    (result) => {
+      const paths = (result.path ?? []).filter(
+        (p): p is string => typeof p === 'string' && p.length > 0,
+      )
+      return paths.length > 0 ? paths : null
+    },
+    (data) => {
+      const paths = Array.isArray(data)
+        ? data.filter((p): p is string => typeof p === 'string' && p.length > 0)
+        : []
+      return paths.length > 0 ? paths : null
+    },
+  )
+
+  return res.status === 'success' ? { status: 'success', paths: res.data } : { ...res, paths: [] }
+}
+
+export async function authorizeFnosSharedFolder(
+  targetPath: string,
+): Promise<FnosAuthorizeFolderResult> {
+  const res = await runFolderAuth(
+    'authorizeSharedFile',
+    { path: targetPath },
+    (sdk) => sdk.authorizeSharedFile(targetPath),
+    () => true,
+    (data) => ((Array.isArray(data) ? data.length > 0 : Boolean(data)) ? true : null),
+  )
+
+  return res.status === 'success' ? { status: 'success' } : res
 }
 
 export function normalizePosixPath(path: string): string {

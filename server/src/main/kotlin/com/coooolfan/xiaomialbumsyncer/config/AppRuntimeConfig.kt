@@ -58,14 +58,7 @@ class AppRuntimeConfig {
             }
         }
 
-        fun normalizeContextPath(raw: String?): String? {
-            val trimmed = raw?.trim().orEmpty()
-            if (trimmed.isEmpty()) return null
-            val withoutTrailing = trimmed.trimEnd('/')
-            if (withoutTrailing.isEmpty()) return null
-            val withoutLeading = withoutTrailing.trimStart('/')
-            if (withoutLeading.isEmpty()) return null
-            return "/$withoutLeading"
-        }
+        fun normalizeContextPath(raw: String?): String? =
+            raw?.trim()?.trim('/')?.takeIf { it.isNotEmpty() }?.let { "/$it" }
     }
 }

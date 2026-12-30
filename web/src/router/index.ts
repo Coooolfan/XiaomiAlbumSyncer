@@ -51,7 +51,7 @@ router.beforeEach(async (to) => {
   }
 })
 
-router.afterEach((to) => {
+export function syncDocumentTitle(titleKey?: unknown): void {
   const platformStore = usePlatformStore()
   if (platformStore.isFnos) {
     const fnosTitle = i18n.global.t('meta.appNameFnos')
@@ -59,10 +59,13 @@ router.afterEach((to) => {
     syncFnosWindowTitle(fnosTitle)
     return
   }
-  const titleKey = to.meta?.titleKey
   if (typeof titleKey === 'string') {
     document.title = i18n.global.t(titleKey)
   }
+}
+
+router.afterEach((to) => {
+  syncDocumentTitle(to.meta?.titleKey)
 })
 
 export default router
