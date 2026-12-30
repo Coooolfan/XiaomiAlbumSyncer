@@ -1,10 +1,13 @@
 package com.coooolfan.xiaomialbumsyncer.config
 
+import com.coooolfan.xiaomialbumsyncer.platform.AppPlatform
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.noear.solon.core.AppContext
+import org.noear.solon.core.Props
 import org.noear.solon.core.handle.ContextEmpty
 import org.noear.solon.core.handle.FilterChain
 
@@ -28,20 +31,42 @@ class ContextPathPrefixFilterTest {
     }
 
     @Test
+    fun injectsAppRuntimeConfigViaSolonConstructor() {
+        val props = Props().apply {
+            setProperty("solon.app.platform", "fnos")
+            setProperty("solon.app.context-path", "/app/com-coooolfan-xas/")
+            setProperty("solon.app.unix-socket", "/tmp/xas.sock")
+        }
+        val appContext = AppContext(props)
+        appContext.beanMake(AppRuntimeConfig::class.java)
+        appContext.start()
+
+        val config = appContext.getBean(AppRuntimeConfig::class.java)
+        assertEquals(AppPlatform.FNOS, config.platform)
+        assertEquals("/app/com-coooolfan-xas", config.normalizedContextPath())
+        assertEquals("/tmp/xas.sock", config.unixSocketPath)
+        assertTrue(config.isFnos)
+        assertTrue(config.isGatewayAuth)
+    }
+
+    @Test
     fun normalizesContextPathValues() {
-        assertNull(AppRuntimeConfig.normalizeContextPath(null))
-        assertNull(AppRuntimeConfig.normalizeContextPath(""))
-        assertNull(AppRuntimeConfig.normalizeContextPath("   "))
-        assertNull(AppRuntimeConfig.normalizeContextPath("/"))
-        assertNull(AppRuntimeConfig.normalizeContextPath("///"))
-        assertEquals("/xas", AppRuntimeConfig.normalizeContextPath("xas"))
-        assertEquals("/xas", AppRuntimeConfig.normalizeContextPath("/xas/"))
-        assertEquals("/app/com-coooolfan-xas", AppRuntimeConfig.normalizeContextPath("/app/com-coooolfan-xas/"))
+        assertNull(AppRuntimeConfig(AppPlatform.STANDALONE, contextPath = null).normalizedContextPath())
+        assertNull(AppRuntimeConfig(AppPlatform.STANDALONE, contextPath = "").normalizedContextPath())
+        assertNull(AppRuntimeConfig(AppPlatform.STANDALONE, contextPath = "   ").normalizedContextPath())
+        assertNull(AppRuntimeConfig(AppPlatform.STANDALONE, contextPath = "/").normalizedContextPath())
+        assertNull(AppRuntimeConfig(AppPlatform.STANDALONE, contextPath = "///").normalizedContextPath())
+        assertEquals("/xas", AppRuntimeConfig(AppPlatform.STANDALONE, contextPath = "xas").normalizedContextPath())
+        assertEquals("/xas", AppRuntimeConfig(AppPlatform.STANDALONE, contextPath = "/xas/").normalizedContextPath())
+        assertEquals(
+            "/app/com-coooolfan-xas",
+            AppRuntimeConfig(AppPlatform.STANDALONE, contextPath = "/app/com-coooolfan-xas/").normalizedContextPath(),
+        )
     }
 
     @Test
     fun passesThroughWhenContextPathUnset() {
-        val filter = ContextPathPrefixFilter(AppRuntimeConfig.forTest(rawContextPath = ""))
+        val filter = ContextPathPrefixFilter(AppRuntimeConfig(AppPlatform.STANDALONE, contextPath = ""))
         val ctx = FakeContext("/api/auth/methods")
         var chainCalled = false
 
@@ -54,7 +79,7 @@ class ContextPathPrefixFilterTest {
 
     @Test
     fun redirectsExactPrefixWithoutTrailingSlash() {
-        val filter = ContextPathPrefixFilter(AppRuntimeConfig.forTest(rawContextPath = "/app/com-coooolfan-xas/"))
+        val filter = ContextPathPrefixFilter(AppRuntimeConfig(AppPlatform.STANDALONE, contextPath = "/app/com-coooolfan-xas/"))
         val ctx = FakeContext("/app/com-coooolfan-xas", "foo=bar")
         var chainCalled = false
 
@@ -67,7 +92,7 @@ class ContextPathPrefixFilterTest {
 
     @Test
     fun stripsPrefixForRootAndSubpaths() {
-        val filter = ContextPathPrefixFilter(AppRuntimeConfig.forTest(rawContextPath = "/app/com-coooolfan-xas"))
+        val filter = ContextPathPrefixFilter(AppRuntimeConfig(AppPlatform.STANDALONE, contextPath = "/app/com-coooolfan-xas"))
 
         val rootCtx = FakeContext("/app/com-coooolfan-xas/")
         var rootCalled = false
@@ -84,7 +109,7 @@ class ContextPathPrefixFilterTest {
 
     @Test
     fun doesNotStripUnrelatedPrefixMatch() {
-        val filter = ContextPathPrefixFilter(AppRuntimeConfig.forTest(rawContextPath = "/xas"))
+        val filter = ContextPathPrefixFilter(AppRuntimeConfig(AppPlatform.STANDALONE, contextPath = "/xas"))
         val ctx = FakeContext("/xas-other/api/test")
         var chainCalled = false
 

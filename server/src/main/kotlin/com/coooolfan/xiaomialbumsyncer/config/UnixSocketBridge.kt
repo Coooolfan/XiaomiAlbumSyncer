@@ -38,7 +38,7 @@ class UnixSocketBridge(
     private var boundSocketPath: Path? = null
 
     override fun onEvent(event: AppLoadEndEvent) {
-        val rawSocketPath = runtimeConfig.unixSocketPath ?: return
+        val rawSocketPath = runtimeConfig.unixSocketPath?.trim()?.takeIf { it.isNotEmpty() } ?: return
         start(Path.of(rawSocketPath), Solon.cfg().serverPort())
     }
 

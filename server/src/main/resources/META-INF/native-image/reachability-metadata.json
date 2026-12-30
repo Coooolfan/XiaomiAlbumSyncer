@@ -892,24 +892,17 @@
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig",
-      "fields": [
-        {
-          "name": "configuredContextPath"
-        },
-        {
-          "name": "configuredPlatform"
-        },
-        {
-          "name": "configuredUnixSocketPath"
-        }
-      ],
       "methods": [
         {
           "name": "<init>",
-          "parameterTypes": []
+          "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.platform.AppPlatform",
+            "java.lang.String",
+            "java.lang.String"
+          ]
         },
         {
-          "name": "init",
+          "name": "logRuntimeConfig",
           "parameterTypes": []
         }
       ]
@@ -7165,9 +7158,6 @@
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.platform.AppPlatform"
-    },
-    {
-      "type": "com.coooolfan.xiaomialbumsyncer.platform.AppPlatform$Companion"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosGatewayAuthFilter",

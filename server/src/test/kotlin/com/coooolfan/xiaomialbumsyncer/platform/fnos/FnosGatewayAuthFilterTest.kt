@@ -2,6 +2,7 @@ package com.coooolfan.xiaomialbumsyncer.platform.fnos
 
 import com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig
 import com.coooolfan.xiaomialbumsyncer.config.UnixSocketBridge
+import com.coooolfan.xiaomialbumsyncer.platform.AppPlatform
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -50,8 +51,8 @@ class FnosGatewayAuthFilterTest {
         val loginCount: AtomicInteger,
     )
 
-    private fun newHarness(platform: String): TestHarness {
-        val runtimeConfig = AppRuntimeConfig.forTest(rawPlatform = platform)
+    private fun newHarness(platform: AppPlatform): TestHarness {
+        val runtimeConfig = AppRuntimeConfig(platform)
         val bridge = UnixSocketBridge(runtimeConfig)
         val initCount = AtomicInteger(0)
         val loginCount = AtomicInteger(0)
@@ -66,7 +67,7 @@ class FnosGatewayAuthFilterTest {
 
     @Test
     fun standaloneModeBypassesGatewayAuthCompletely() {
-        val h = newHarness("standalone")
+        val h = newHarness(AppPlatform.STANDALONE)
         val ctx = FakeGatewayContext(rawPath = "/api/token", httpMethod = "GET", ip = "10.0.0.2", port = 12345)
         var chainCalled = false
 
@@ -80,7 +81,7 @@ class FnosGatewayAuthFilterTest {
 
     @Test
     fun fnosModeRejectsDirectTcpRequestEvenWithAdminHeader() {
-        val h = newHarness("fnos")
+        val h = newHarness(AppPlatform.FNOS)
         val ctx = FakeGatewayContext(
             rawPath = "/api/auth/methods",
             ip = "127.0.0.1",
@@ -97,7 +98,7 @@ class FnosGatewayAuthFilterTest {
 
     @Test
     fun fnosModeRejectsNonAdminRequestFromUnixSocket() {
-        val h = newHarness("fnos")
+        val h = newHarness(AppPlatform.FNOS)
         h.bridge.registerAllowedSourcePort(45001)
         val ctx = FakeGatewayContext(
             rawPath = "/api/auth/methods",
@@ -115,7 +116,7 @@ class FnosGatewayAuthFilterTest {
 
     @Test
     fun fnosModeRejectsMissingAdminHeaderFromUnixSocket() {
-        val h = newHarness("fnos")
+        val h = newHarness(AppPlatform.FNOS)
         h.bridge.registerAllowedSourcePort(45002)
         val ctx = FakeGatewayContext(
             rawPath = "/",
@@ -133,7 +134,7 @@ class FnosGatewayAuthFilterTest {
 
     @Test
     fun fnosModeRejectsDisabledLocalAuthEndpointsWith403() {
-        val h = newHarness("fnos")
+        val h = newHarness(AppPlatform.FNOS)
         h.bridge.registerAllowedSourcePort(45003)
 
         val disabledEndpoints = listOf(
@@ -166,7 +167,7 @@ class FnosGatewayAuthFilterTest {
 
     @Test
     fun fnosModeAllowsAdminUnixSocketRequestsAndInitializesOnce() {
-        val h = newHarness("fnos")
+        val h = newHarness(AppPlatform.FNOS)
         h.bridge.registerAllowedSourcePort(45004)
 
         val apiCtx = FakeGatewayContext(

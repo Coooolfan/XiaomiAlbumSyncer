@@ -1,5 +1,6 @@
 package com.coooolfan.xiaomialbumsyncer.config
 
+import com.coooolfan.xiaomialbumsyncer.platform.AppPlatform
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -20,7 +21,7 @@ class UnixSocketBridgeTest {
 
     @Test
     fun validatesLoopbackSourcePortAllowlist() {
-        val bridge = UnixSocketBridge(AppRuntimeConfig())
+        val bridge = UnixSocketBridge(AppRuntimeConfig(AppPlatform.STANDALONE))
 
         assertFalse(bridge.isTrustedLoopbackOrigin("127.0.0.1", 54321))
 
@@ -37,7 +38,7 @@ class UnixSocketBridgeTest {
     fun relaysBytesAndTracksTrustedSourcePortOverUnixSocket() {
         val tempDir = Files.createTempDirectory(Path.of("/tmp"), "xas-uds-")
         val socketPath = tempDir.resolve("app.sock")
-        val bridge = UnixSocketBridge(AppRuntimeConfig())
+        val bridge = UnixSocketBridge(AppRuntimeConfig(AppPlatform.STANDALONE))
         val server = ServerSocket(0, 0, InetAddress.getLoopbackAddress())
         val observedTrusted = CompletableFuture<Boolean>()
         val observedPort = CompletableFuture<Int>()

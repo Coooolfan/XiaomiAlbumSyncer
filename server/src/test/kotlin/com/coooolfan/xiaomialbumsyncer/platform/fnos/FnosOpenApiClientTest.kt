@@ -1,6 +1,7 @@
 package com.coooolfan.xiaomialbumsyncer.platform.fnos
 
 import com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig
+import com.coooolfan.xiaomialbumsyncer.platform.AppPlatform
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.KotlinModule
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -101,7 +102,7 @@ class FnosOpenApiClientTest {
         }
 
         try {
-            val client = FnosOpenApiClient(AppRuntimeConfig.forTest(rawPlatform = "fnos"), objectMapper)
+            val client = FnosOpenApiClient(AppRuntimeConfig(AppPlatform.FNOS), objectMapper)
             client.socketPath = socketPath
             client.envProvider = { if (it == "TRIM_API_TOKEN") "token" else null }
 
@@ -117,7 +118,7 @@ class FnosOpenApiClientTest {
 
     @Test
     fun staysInactiveInStandaloneMode() {
-        val client = FnosOpenApiClient(AppRuntimeConfig.forTest(rawPlatform = "standalone"), objectMapper)
+        val client = FnosOpenApiClient(AppRuntimeConfig(AppPlatform.STANDALONE), objectMapper)
         client.envProvider = { if (it == "TRIM_API_TOKEN") "secret-token" else null }
 
         assertNull(client.getSharedAccessibleFolders())
@@ -156,7 +157,7 @@ class FnosOpenApiClientTest {
         }
 
         try {
-            val client = FnosOpenApiClient(AppRuntimeConfig.forTest(rawPlatform = "fnos"), objectMapper)
+            val client = FnosOpenApiClient(AppRuntimeConfig(AppPlatform.FNOS), objectMapper)
             client.socketPath = socketPath
             client.envProvider = { key ->
                 when (key) {
