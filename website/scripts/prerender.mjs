@@ -113,6 +113,7 @@ function renderHead(seo, clientEntry) {
 
   return [
     '<meta charset="UTF-8">',
+    '<meta name="msvalidate.01" content="86242A6355BEE546B7F478158E64D971" />',
     '<link rel="icon" type="image/png" href="/logo.png">',
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
     `<title>${escapeHtml(seo.title)}</title>`,
