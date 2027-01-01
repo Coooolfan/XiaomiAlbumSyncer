@@ -18,6 +18,9 @@ class AppRuntimeConfig(
     val isFnos: Boolean
         get() = platform == AppPlatform.FNOS
 
+    val isUgos: Boolean
+        get() = platform == AppPlatform.UGOS
+
     val isGatewayAuth: Boolean
         get() = platform.isGatewayAuth
 

@@ -13,7 +13,6 @@ import java.nio.ByteBuffer
 import java.nio.channels.SocketChannel
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
-import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -36,7 +35,7 @@ class UnixSocketBridgeTest {
 
     @Test
     fun relaysBytesAndTracksTrustedSourcePortOverUnixSocket() {
-        val tempDir = Files.createTempDirectory(Path.of("/tmp"), "xas-uds-")
+        val tempDir = Files.createTempDirectory("xas-uds-")
         val socketPath = tempDir.resolve("app.sock")
         val bridge = UnixSocketBridge(AppRuntimeConfig(AppPlatform.STANDALONE))
         val server = ServerSocket(0, 0, InetAddress.getLoopbackAddress())

@@ -1,0 +1,20 @@
+#!/var/packages/com.personal.xas.ugos/bin/busybox sh
+set -eu
+umask 027
+root=${UGAPP_INSTALL_DIR:?}
+data=${UGAPP_DATA_DIR:?}
+tmp=${UGAPP_CACHE_DIR:?}/tmp
+for dir in "$root" "$data" "$tmp"; do
+    case "$dir" in /*) ;; *) exit 1 ;; esac
+done
+port=${UGAPP_PORT_HTTP:-${SERVER_PORT:-}}
+case "$port" in ''|*[!0-9]*) exit 1 ;; esac
+[ "$port" -ge 1 ] && [ "$port" -le 65535 ] || exit 1
+cd "$data"
+"$root/bin/busybox" mkdir -p -m 700 db "$tmp"
+unset SERVER_UNIX_SOCKET SERVER_CONTEXT_PATH SQLITE_URL LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT GLIBC_TUNABLES GCONV_PATH
+export APP_PLATFORM=ugos SERVER_PORT="$port" APP_DB_PATH="$data/db/xiaomialbumsyncer.db"
+export HOME="$data" TMPDIR="$tmp" PATH="$root/bin" LANG=C.UTF-8 LC_ALL=C.UTF-8 LOCPATH="$root/locale"
+exec "$root/lib/loader" --inhibit-cache --library-path "$root/lib" "$root/bin/XiaomiAlbumSyncer" \
+    -Djava.io.tmpdir="$tmp" -Dorg.sqlite.tmpdir="$tmp" -Duser.home="$data" \
+    --server.host=127.0.0.1 --server.port="$port"

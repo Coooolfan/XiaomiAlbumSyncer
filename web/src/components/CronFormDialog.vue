@@ -16,11 +16,13 @@ import Button from 'primevue/button'
 import Message from 'primevue/message'
 import Tag from 'primevue/tag'
 import ProviderTag from '@/components/ProviderTag.vue'
+import UgosAlbumPicker from '@/components/UgosAlbumPicker.vue'
 import ExpressionPathHelp from '@/components/ExpressionPathHelp.vue'
 import OptionCard from '@/components/OptionCard.vue'
 import CronHelp from '@/components/CronHelp.vue'
 import CronExpressionBuilder from '@/components/CronExpressionBuilder.vue'
 import { useFnosTargetPath } from '@/composables/useFnosTargetPath'
+import { useUgosTargetPath } from '@/composables/useUgosTargetPath'
 import { openFnosAppSetting } from '@/utils/fnosBridge'
 import { parseCron } from '@/utils/cronBuilder'
 import { DEFAULT_DOWNLOAD_PATH } from '@/utils/crontabForm'
@@ -169,6 +171,15 @@ watch(formErrors, (errors) => {
 
 // 仅切换路径输入的提示和帮助内容，提交时由 targetPath 本身是否含插值决定
 const useExpressionPath = ref(false)
+const targetPathOptions = {
+  getTargetPath: () => form.value.config.targetPath,
+  setTargetPath: (path: string) => {
+    form.value.config = { ...form.value.config, targetPath: path }
+  },
+  isEditing: () => props.isEditing,
+  visible: () => props.visible,
+  useExpressionPath,
+}
 
 const {
   isFnos,
@@ -181,17 +192,20 @@ const {
   authorizeParentFolder: handleFnosAuthorizeParentFolder,
   onDialogOpen: onFnosDialogOpen,
   onDialogClose: onFnosDialogClose,
-} = useFnosTargetPath({
-  getTargetPath: () => form.value.config.targetPath,
-  setTargetPath: (path) => {
-    form.value.config = { ...form.value.config, targetPath: path }
-  },
-  isEditing: () => props.isEditing,
-  visible: () => props.visible,
-  useExpressionPath,
-})
+} = useFnosTargetPath(targetPathOptions)
+
+const {
+  isUgos,
+  ugosFolders,
+  ugosRoot,
+  validUgosPath,
+  ugosSubfolder,
+  selectUgosFolder,
+  onDialogOpen: onUgosDialogOpen,
+} = useUgosTargetPath(targetPathOptions)
 
 const targetPathPlaceholder = computed(() => {
+  if (isUgos.value) return t('ugos.pickFolder')
   const base = (props.defaultTargetPath ?? DEFAULT_DOWNLOAD_PATH).replace(/\/+$/, '') || '/'
   const suffix = '/${album}/${fileName}'
   if (base === '/') return useExpressionPath.value ? suffix : base
@@ -249,6 +263,7 @@ watch(
       useExpressionPath.value = form.value.config.targetPath.includes('${')
       cronInputMode.value = parseCron(form.value.config.expression) ? 'visual' : 'raw'
       onFnosDialogOpen()
+      onUgosDialogOpen()
       return
     }
     activeHelp.value = null
@@ -290,8 +305,11 @@ watch(
       </div>
     </template>
 
-    <div class="flex gap-8 items-stretch sm:max-h-[65vh]">
-      <div class="flex-1 min-w-0 overflow-x-hidden sm:overflow-y-auto sm:pr-1">
+    <div class="flex gap-8" :class="isUgos ? 'items-start' : 'items-stretch sm:max-h-[65vh]'">
+      <div
+        class="min-w-0 flex-1"
+        :class="{ 'overflow-x-hidden sm:overflow-y-auto sm:pr-1': !isUgos }"
+      >
         <Transition :name="slideDir" mode="out-in">
           <!-- 基本信息 -->
           <div v-if="step === 'basic'" key="basic" class="space-y-4 pt-2">
@@ -362,19 +380,22 @@ watch(
           <!-- 同步范围 -->
           <div v-else-if="step === 'scope'" key="scope" class="space-y-4 pt-2">
             <div class="space-y-2">
-              <label class="block text-[13px] font-medium text-slate-500 dark:text-slate-400">{{
-                t('cronform.field.albums')
-              }}</label>
-              <MultiSelect
-                v-model="form.albumIds"
-                :options="formAlbumOptions"
-                display="chip"
-                optionLabel="label"
-                optionValue="value"
-                :placeholder="t('cronform.field.albumsPlaceholder')"
-                class="w-full"
-                filter
-              />
+              <UgosAlbumPicker v-if="isUgos" v-model="form.albumIds" :options="formAlbumOptions" />
+              <template v-else>
+                <label class="block text-[13px] font-medium text-slate-500 dark:text-slate-400">{{
+                  t('cronform.field.albums')
+                }}</label>
+                <MultiSelect
+                  v-model="form.albumIds"
+                  :options="formAlbumOptions"
+                  display="chip"
+                  optionLabel="label"
+                  optionValue="value"
+                  :placeholder="t('cronform.field.albumsPlaceholder')"
+                  class="w-full"
+                  filter
+                />
+              </template>
               <Message
                 v-if="hasRecordingWithOtherAlbums"
                 severity="warn"
@@ -580,6 +601,27 @@ watch(
                   />
                 </div>
               </div>
+              <div v-if="isUgos" class="flex items-center gap-2">
+                <Select
+                  :model-value="ugosRoot"
+                  :options="ugosFolders.options"
+                  option-label="label"
+                  option-value="path"
+                  :placeholder="t('ugos.pickFolder')"
+                  :aria-label="t('ugos.pickFolder')"
+                  :disabled="!ugosFolders.paths.length"
+                  class="min-w-0 flex-1"
+                  @update:model-value="selectUgosFolder"
+                />
+                <Button
+                  icon="pi pi-refresh"
+                  severity="secondary"
+                  outlined
+                  :aria-label="t('common.action.refresh')"
+                  :loading="ugosFolders.loading"
+                  @click="ugosFolders.refresh()"
+                />
+              </div>
               <div
                 v-if="isFnos && !useExpressionPath"
                 class="flex flex-col gap-2 sm:flex-row sm:items-center"
@@ -614,16 +656,45 @@ watch(
                 />
               </div>
               <InputText
+                v-else-if="isUgos && !useExpressionPath && (ugosRoot || !form.config.targetPath)"
+                v-model="ugosSubfolder"
+                :disabled="!ugosRoot"
+                :placeholder="t('ugos.subfolder')"
+                :aria-label="t('ugos.subfolder')"
+                class="w-full"
+              />
+              <InputText
                 v-else
                 v-model="form.config.targetPath"
                 :placeholder="targetPathPlaceholder"
                 class="w-full"
                 @focus="useExpressionPath && openHelp('expression')"
               />
-              <div v-if="formErrors.targetPath" class="text-[13px] text-red-600">
+              <Message
+                v-if="isUgos && !ugosFolders.loading && !ugosFolders.paths.length"
+                severity="warn"
+                variant="simple"
+              >
+                {{ ugosFolders.failed ? t('ugos.loadFailed') : t('ugos.noFolders') }}
+              </Message>
+              <div
+                v-else-if="
+                  isUgos && form.config.targetPath && !validUgosPath && !ugosFolders.loading
+                "
+                class="text-[13px] text-red-600"
+              >
+                {{ t('ugos.invalidPath') }}
+              </div>
+              <div
+                v-else-if="formErrors.targetPath && (!isUgos || !ugosRoot)"
+                class="text-[13px] text-red-600"
+              >
                 {{ formErrors.targetPath }}
               </div>
-              <div class="text-[13px] text-slate-500 dark:text-slate-400">
+              <div v-if="isUgos" class="text-[13px] text-slate-500 dark:text-slate-400">
+                {{ t('ugos.pathHint') }}
+              </div>
+              <div v-else class="text-[13px] text-slate-500 dark:text-slate-400">
                 {{
                   useExpressionPath
                     ? isFnos
@@ -779,15 +850,19 @@ watch(
 
       <div
         v-if="activeHelp"
-        class="flex-1 border-l border-slate-100 dark:border-slate-800 pl-8 hidden lg:block min-w-0 overflow-y-auto"
+        class="hidden min-w-0 flex-1 border-l border-slate-100 pl-8 dark:border-slate-800 lg:block"
+        :class="isUgos ? 'sticky top-0' : 'overflow-y-auto'"
       >
-        <ExpressionPathHelp v-if="activeHelp === 'expression'" />
+        <ExpressionPathHelp
+          v-if="activeHelp === 'expression'"
+          :ugos-root="ugosRoot || ugosFolders.paths[0]"
+        />
         <CronHelp v-if="activeHelp === 'cron'" />
       </div>
     </div>
 
     <template #footer>
-      <div class="flex items-center w-full sm:mt-2">
+      <div class="flex w-full items-center sm:mt-2" :class="{ 'flex-wrap gap-y-2': isUgos }">
         <Button
           v-if="stepIndex > 0"
           :label="t('common.action.back')"
@@ -815,6 +890,7 @@ watch(
             v-else
             :label="props.isEditing ? t('common.action.save') : t('common.action.create')"
             :loading="props.saving"
+            :disabled="isUgos && !validUgosPath"
             severity="primary"
             @click="emit('submit')"
           />

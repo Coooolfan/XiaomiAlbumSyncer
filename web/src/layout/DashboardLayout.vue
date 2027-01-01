@@ -15,7 +15,7 @@ const router = useRouter()
 const { t } = useI18n()
 const systemConfigStore = useSystemConfigStore()
 const platformStore = usePlatformStore()
-const { gatewayAuth, isFnos } = storeToRefs(platformStore)
+const { gatewayAuth, isFnos, isNas, isUgos } = storeToRefs(platformStore)
 const logoUrl = `${import.meta.env.BASE_URL}logo.avif`
 const loggingOut = ref(false)
 const systemInfo = ref<SystemInfoResponse | null>(null)
@@ -52,7 +52,7 @@ const navItems = computed(() => [
 const isSettingsRoute = computed(() => isActive('/dashboard/setting'))
 
 const visibleSettingGroups = computed(() =>
-  getVisibleSettingSectionGroups(gatewayAuth.value, isFnos.value),
+  getVisibleSettingSectionGroups(gatewayAuth.value, isNas.value),
 )
 const visibleSettingKeys = computed(
   () => new Set(visibleSettingGroups.value.flatMap((g) => g.items.map((i) => i.key))),
@@ -237,7 +237,7 @@ const runtimeLabel = computed(() => {
     </aside>
 
     <!-- Mobile top bar -->
-    <div class="flex min-h-screen flex-1 flex-col">
+    <div class="flex min-h-screen flex-1 flex-col" :class="{ 'min-w-0': isUgos }">
       <header
         class="md:hidden sticky top-0 z-10 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl"
       >
@@ -251,12 +251,13 @@ const runtimeLabel = computed(() => {
               v-for="item in navItems"
               :key="item.to"
               :to="item.to"
-              class="rounded-md px-2.5 py-1 text-[14px] transition-colors"
-              :class="
+              class="rounded-md px-2.5 text-[14px] transition-colors"
+              :class="[
+                isUgos ? 'flex min-h-11 items-center' : 'py-1',
                 isActive(item.to)
                   ? 'bg-slate-200/70 text-slate-900 dark:bg-slate-700/60 dark:text-slate-100 font-medium'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              "
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100',
+              ]"
             >
               {{ item.label }}
             </RouterLink>

@@ -1,0 +1,7 @@
+#!/var/packages/com.personal.xas.ugos/bin/busybox sh
+set -eu
+root=${UGAPP_INSTALL_DIR:?}
+unset PERLLIB PERL5OPT PERLIO PERL_UNICODE LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT GLIBC_TUNABLES GCONV_PATH LOCPATH
+export LC_ALL=C PERL5LIB="$root/perl/arch:$root/perl/share:$root/perl/base"
+exec "$root/lib/loader" --inhibit-cache --library-path "$root/lib" \
+    "$root/bin/perl" "$root/tool/exiftool" "$@"

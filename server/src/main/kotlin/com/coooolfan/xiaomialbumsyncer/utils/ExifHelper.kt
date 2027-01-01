@@ -2,6 +2,7 @@ package com.coooolfan.xiaomialbumsyncer.utils
 
 import com.coooolfan.xiaomialbumsyncer.model.Asset
 import com.coooolfan.xiaomialbumsyncer.model.AssetType
+import com.coooolfan.xiaomialbumsyncer.platform.ugos.ugosStorage
 import org.noear.solon.Solon
 import java.nio.file.Path
 import java.time.Instant
@@ -49,6 +50,9 @@ fun rewriteVideoExifTime(asset: Asset, path: Path, config: ExifRewriteConfig) {
     }
 
     if (needRewriteTags.isEmpty()) return
+
+    // 读取视频标签和写回是两个独立的 ExifTool 调用，写回前重新确认授权。
+    Solon.context().ugosStorage.validateFile(path)
 
     //  格式为 YYYY:MM:DD HH:MM:SS 的字符串(UTC时间)
     val tagValue: String = asset.dateTaken.formatExif()

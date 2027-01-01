@@ -46,6 +46,7 @@ router.beforeEach(async (to) => {
   if (!platformStore.loaded) {
     await platformStore.ensureLoaded()
   }
+  if (platformStore.ugosBlocked) return false
   if (platformStore.gatewayAuth && to.name === 'auth') {
     return { name: 'dashboard-schedule', replace: true }
   }

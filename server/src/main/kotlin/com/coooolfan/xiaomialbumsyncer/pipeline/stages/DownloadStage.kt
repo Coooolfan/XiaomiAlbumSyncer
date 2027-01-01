@@ -1,6 +1,7 @@
 package com.coooolfan.xiaomialbumsyncer.pipeline.stages
 
 import com.coooolfan.xiaomialbumsyncer.model.*
+import com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage
 import com.coooolfan.xiaomialbumsyncer.service.CloudMediaService
 import org.babyfish.jimmer.sql.kt.KSqlClient
 import org.babyfish.jimmer.sql.kt.ast.expression.eq
@@ -20,6 +21,7 @@ import kotlin.io.path.Path
 class DownloadStage(
     private val api: CloudMediaService,
     private val sql: KSqlClient,
+    private val storage: UgosStorage,
 ) {
 
     private val log = LoggerFactory.getLogger(DownloadStage::class.java)
@@ -31,6 +33,7 @@ class DownloadStage(
         }
 
         val targetPath = Path(context.filePath)
+        storage.validateFile(targetPath)
         targetPath.parent?.let { parent ->
             // Files.createDirectories 会先尝试 mkdir，并以 FileAlreadyExistsException 走正常分支。
             // 下载器并发处理同一目录里的大量资产时，预检查可避免每个文件都分配一次异常及其堆栈。
@@ -39,7 +42,9 @@ class DownloadStage(
         val tempPath = targetPath.resolveSibling("${targetPath.fileName}.${context.id}.tmp")
         cleanupTempFile(tempPath)
 
-        val downloaded = if (context.crontabHistory.crontab.config.skipExistingFile && Files.exists(targetPath)) {
+        val skipExisting = context.crontabHistory.crontab.config.skipExistingFile
+        if (skipExisting) storage.validateFile(targetPath)
+        val downloaded = if (skipExisting && Files.exists(targetPath)) {
             log.info("跳过已存在文件 {}", targetPath)
             true
         } else {
@@ -89,6 +94,7 @@ class DownloadStage(
     }
 
     private fun cleanupTempFile(tempPath: Path) {
+        storage.validateFile(tempPath)
         try {
             if (Files.deleteIfExists(tempPath)) {
                 log.info("已清理下载临时文件 {}", tempPath)
@@ -99,6 +105,7 @@ class DownloadStage(
     }
 
     private fun moveCompletedDownload(tempPath: Path, targetPath: Path) {
+        storage.validateFiles(listOf(tempPath, targetPath))
         try {
             Files.move(tempPath, targetPath, ATOMIC_MOVE, REPLACE_EXISTING)
         } catch (_: AtomicMoveNotSupportedException) {

@@ -3,6 +3,7 @@ package com.coooolfan.xiaomialbumsyncer.platform.fnos
 import cn.dev33.satoken.stp.StpUtil
 import com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig
 import com.coooolfan.xiaomialbumsyncer.config.UnixSocketBridge
+import com.coooolfan.xiaomialbumsyncer.platform.GatewayAuthPolicy.isDisabledLocalAuthEndpoint
 import com.coooolfan.xiaomialbumsyncer.service.SystemConfigService
 import org.noear.solon.annotation.Component
 import org.noear.solon.core.event.AppLoadEndEvent
@@ -113,9 +114,6 @@ class FnosGatewayAuthFilter private constructor(
         const val HEADER_IS_ADMIN = "X-Trim-Isadmin"
         const val HEADER_USERNAME = "X-Trim-Username"
 
-        private val DISABLED_PREFIXES = listOf("/api/token", "/api/passkey", "/api/oidc")
-        private val DISABLED_EXACT_PATHS = setOf("/api/system-config/password", "/api/auth/settings")
-
         internal fun forTest(
             runtimeConfig: AppRuntimeConfig,
             unixSocketBridge: UnixSocketBridge,
@@ -128,11 +126,5 @@ class FnosGatewayAuthFilter private constructor(
             ensureLoggedInAction = ensureLoggedInAction,
         )
 
-        fun isDisabledLocalAuthEndpoint(method: String, path: String): Boolean {
-            val normalizedPath = path.trimEnd('/').ifEmpty { "/" }
-            return DISABLED_PREFIXES.any { normalizedPath == it || normalizedPath.startsWith("$it/") } ||
-                normalizedPath in DISABLED_EXACT_PATHS ||
-                (normalizedPath == "/api/system-config" && method.equals("POST", ignoreCase = true))
-        }
     }
 }

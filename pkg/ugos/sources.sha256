@@ -1,0 +1,41 @@
+# SHA-256  URL
+271030b6882de268b7a6b45d62289b549b1560bb2803df135c421b78f62856c7  https://github.com/exiftool/exiftool/archive/refs/tags/13.71.tar.gz
+03d979b849a1a0a8955eee28b988dbc25a407fd3a0581df5c94e6ae7bcc01ddf  https://deb.debian.org/debian-security/pool/updates/main/p/perl/perl-base_5.36.0-7+deb12u4_arm64.deb
+35013c8ce9c319abd608d27719d71ff5d2090002e5a424708df26c11d18bffb3  https://deb.debian.org/debian-security/pool/updates/main/p/perl/libperl5.36_5.36.0-7+deb12u4_arm64.deb
+3ed38ffa8320e9bf7597cefa01b6a6ace4a08ccc77cdfd15ef7d8b711dea7166  https://deb.debian.org/debian-security/pool/updates/main/p/perl/perl-modules-5.36_5.36.0-7+deb12u4_all.deb
+dff0a62dbb82a2ddb37dfd8e5726e283aa69c8fae4863effb06256a3989d154d  https://deb.debian.org/debian-security/pool/updates/main/g/glibc/libc6_2.36-9+deb12u15_arm64.deb
+d3791b6e1a392ec4599093eaa97a6c6adcfefb2016d63bd620327bf3aab089f4  https://deb.debian.org/debian-security/pool/updates/main/g/glibc/libc-bin_2.36-9+deb12u15_arm64.deb
+eea0ad76ea5eb507127fea0c291622ea4ecdbb71c4b9a8ed9c76ae33fc1a0127  https://deb.debian.org/debian/pool/main/libx/libxcrypt/libcrypt1_4.4.33-2_arm64.deb
+d3a96ece03326498b39ff093a76800dfcbcb1d4049d6ae6e9f6fa1aa7a590ad6  https://deb.debian.org/debian/pool/main/b/bzip2/libbz2-1.0_1.0.8-5+b1_arm64.deb
+344367608d622298a3d916f4cee3dc3173286f3b21f8f497ab21e7178ba930f9  https://deb.debian.org/debian/pool/main/d/db5.3/libdb5.3_5.3.28+dfsg2-1_arm64.deb
+acc13a12acbf3b17dbacc77e3c22c6c273a552150cd50fdc9bd70cdb5169af73  https://deb.debian.org/debian/pool/main/g/gdbm/libgdbm-compat4_1.23-3_arm64.deb
+3c704feaf89c5f2709a76b84126ac8affe4ddff69dc0b91af0ca9910c7e75714  https://deb.debian.org/debian/pool/main/g/gdbm/libgdbm6_1.23-3_arm64.deb
+61477d8059daf1765683a73099cc17941e1970acb520fd238646dedf99eb16f6  https://deb.debian.org/debian-security/pool/updates/main/z/zlib/zlib1g_1.2.13.dfsg-1+deb12u1_arm64.deb
+576926b283613db80168ddf76380a3bd877602778cf0d226caa7bfbfa71eacf3  https://deb.debian.org/debian/pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_arm64.deb
+674cf6cba6d432bd200c45fe866c1652c7a53523cc2e7a613e05bc4abf7b5440  https://deb.debian.org/debian/pool/main/g/gcc-12/gcc-12-base_12.2.0-14+deb12u1_arm64.deb
+b1272fbdc197f7d5bd22c05b741a03840f8bec66ca68c8d797f567ff2c99d42d  https://deb.debian.org/debian/pool/main/b/base-files/base-files_12.4+deb12u15_arm64.deb
+d7d1943aec9597629bf73075efcc5ef6dc9bda96d78e80d843156ecd448478b8  https://deb.debian.org/debian-security/pool/updates/main/p/perl/perl-base_5.36.0-7+deb12u4_amd64.deb
+ed8480b621ad574c25aea30d36194d0133ea74093756ecbe3dff157d0510ef7f  https://deb.debian.org/debian-security/pool/updates/main/p/perl/libperl5.36_5.36.0-7+deb12u4_amd64.deb
+292f3899f35d62b04d97a519d099ed474bcf8208b4c2a367a80ed577810c2064  https://deb.debian.org/debian-security/pool/updates/main/g/glibc/libc6_2.36-9+deb12u15_amd64.deb
+3459e7cff90df2252857d38839cd19260b770e92dacca5696a8be4833a726a5f  https://deb.debian.org/debian-security/pool/updates/main/g/glibc/libc-bin_2.36-9+deb12u15_amd64.deb
+f5f60a5cdfd4e4eaa9438ade5078a57741a7a78d659fcb0c701204f523e8bd29  https://deb.debian.org/debian/pool/main/libx/libxcrypt/libcrypt1_4.4.33-2_amd64.deb
+54149da3f44b22d523b26b692033b84503d822cc5122fed606ea69cc83ca5aeb  https://deb.debian.org/debian/pool/main/b/bzip2/libbz2-1.0_1.0.8-5+b1_amd64.deb
+7dc5127b8dd0da80e992ba594954c005ae4359d839a24eb65d0d8129b5235c84  https://deb.debian.org/debian/pool/main/d/db5.3/libdb5.3_5.3.28+dfsg2-1_amd64.deb
+4af36a590b68d415a78d9238b932b6a4579f515ec8a8016597498acff5b515a4  https://deb.debian.org/debian/pool/main/g/gdbm/libgdbm-compat4_1.23-3_amd64.deb
+95fe4a1336532450e67bd067892f46eaa484139919ea8d067a9ffcbf5a4bf883  https://deb.debian.org/debian/pool/main/g/gdbm/libgdbm6_1.23-3_amd64.deb
+ad9f1ea0537a32c9eaecc619563a9db596a5dee33afce8393b1083f22d301e1d  https://deb.debian.org/debian-security/pool/updates/main/z/zlib/zlib1g_1.2.13.dfsg-1+deb12u1_amd64.deb
+3016e62cb4b7cd8038822870601f5ed131befe942774d0f745622cc77d8a88f7  https://deb.debian.org/debian/pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_amd64.deb
+3d3fdbe91d4660c873e14b092c213fe81c1da6362daa236eb25d0171eb108744  https://deb.debian.org/debian/pool/main/b/busybox/busybox-static_1.35.0-4+deb12u1+b1_amd64.deb
+732c9135564fc71337e0e05fb4da4d11e6c28c1834bce3e405e575afef2a52f5  https://deb.debian.org/debian/pool/main/b/busybox/busybox-static_1.35.0-4+deb12u1+b1_arm64.deb
+
+# Debian source descriptors
+# https://deb.debian.org/debian-security/pool/updates/main/p/perl/perl_5.36.0-7+deb12u4.dsc
+# https://deb.debian.org/debian-security/pool/updates/main/g/glibc/glibc_2.36-9+deb12u15.dsc
+# https://deb.debian.org/debian/pool/main/libx/libxcrypt/libxcrypt_4.4.33-2.dsc
+# https://deb.debian.org/debian/pool/main/b/bzip2/bzip2_1.0.8-5.dsc
+# https://deb.debian.org/debian/pool/main/d/db5.3/db5.3_5.3.28+dfsg2-1.dsc
+# https://deb.debian.org/debian/pool/main/g/gdbm/gdbm_1.23-3.dsc
+# https://deb.debian.org/debian-security/pool/updates/main/z/zlib/zlib_1.2.13.dfsg-1+deb12u1.dsc
+# https://deb.debian.org/debian/pool/main/g/gcc-12/gcc-12_12.2.0-14+deb12u1.dsc
+# https://deb.debian.org/debian/pool/main/b/base-files/base-files_12.4+deb12u15.dsc
+# https://deb.debian.org/debian/pool/main/b/busybox/busybox_1.35.0-4+deb12u1.dsc

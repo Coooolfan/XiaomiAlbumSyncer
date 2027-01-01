@@ -3,6 +3,7 @@ package com.coooolfan.xiaomialbumsyncer.platform.fnos
 import com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig
 import com.coooolfan.xiaomialbumsyncer.config.UnixSocketBridge
 import com.coooolfan.xiaomialbumsyncer.platform.AppPlatform
+import com.coooolfan.xiaomialbumsyncer.platform.GatewayAuthPolicy
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -202,12 +203,12 @@ class FnosGatewayAuthFilterTest {
 
     @Test
     fun allowsNonLocalAuthEndpointsClassification() {
-        assertFalse(FnosGatewayAuthFilter.isDisabledLocalAuthEndpoint("GET", "/api/auth/methods"))
-        assertFalse(FnosGatewayAuthFilter.isDisabledLocalAuthEndpoint("GET", "/api/system-config"))
-        assertFalse(FnosGatewayAuthFilter.isDisabledLocalAuthEndpoint("GET", "/api/system-config/info"))
-        assertFalse(FnosGatewayAuthFilter.isDisabledLocalAuthEndpoint("GET", "/api/fnos/shared-folders"))
-        assertFalse(FnosGatewayAuthFilter.isDisabledLocalAuthEndpoint("POST", "/api/fnos/convert-paths"))
-        assertFalse(FnosGatewayAuthFilter.isDisabledLocalAuthEndpoint("GET", "/api/mcp-token"))
-        assertFalse(FnosGatewayAuthFilter.isDisabledLocalAuthEndpoint("GET", "/index.html"))
+        assertFalse(GatewayAuthPolicy.isDisabledLocalAuthEndpoint("GET", "/api/auth/methods"))
+        assertFalse(GatewayAuthPolicy.isDisabledLocalAuthEndpoint("GET", "/api/system-config"))
+        assertFalse(GatewayAuthPolicy.isDisabledLocalAuthEndpoint("GET", "/api/system-config/info"))
+        assertFalse(GatewayAuthPolicy.isDisabledLocalAuthEndpoint("GET", "/api/fnos/shared-folders"))
+        assertFalse(GatewayAuthPolicy.isDisabledLocalAuthEndpoint("POST", "/api/fnos/convert-paths"))
+        assertFalse(GatewayAuthPolicy.isDisabledLocalAuthEndpoint("GET", "/api/mcp-token"))
+        assertFalse(GatewayAuthPolicy.isDisabledLocalAuthEndpoint("GET", "/index.html"))
     }
 }

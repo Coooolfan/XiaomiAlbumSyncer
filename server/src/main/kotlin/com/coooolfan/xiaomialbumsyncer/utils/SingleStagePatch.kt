@@ -2,14 +2,17 @@ package com.coooolfan.xiaomialbumsyncer.utils
 
 import com.coooolfan.xiaomialbumsyncer.model.Asset
 import com.coooolfan.xiaomialbumsyncer.model.SystemConfig
+import com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage
 import org.noear.solon.annotation.Managed
 import org.slf4j.LoggerFactory
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.util.*
 import kotlin.io.path.Path
 
 @Managed
-class SingleStagePatch {
+class SingleStagePatch(private val storage: UgosStorage) {
 
     private val log = LoggerFactory.getLogger(SingleStagePatch::class.java)
 
@@ -56,7 +59,9 @@ class SingleStagePatch {
                 log.info("正在尝试{}，总进度：{}", progressLabel.format(i + 1), (i + 1).percentOf(assetPathMap.size))
             }
             try {
-                action(asset, path)
+                // 排队期间授权和历史文件都可能发生变化。
+                storage.validateFile(path)
+                if (!storage.isUgos || Files.isRegularFile(path, NOFOLLOW_LINKS)) action(asset, path)
             } catch (e: Exception) {
                 log.error(errorMessage(asset, path))
                 e.printStackTrace()
