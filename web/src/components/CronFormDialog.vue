@@ -228,6 +228,8 @@ const advancedToggles = computed(
     ] as const,
 )
 
+const performanceToggles = ['adaptiveDownloads', 'reuseExifTool'] as const
+
 const concurrencyFields = [
   { key: 'fetchFromDbSize', max: 20, showConcurrencyError: true },
   { key: 'downloaders', max: 50 },
@@ -738,6 +740,22 @@ watch(
                   {{ t('cronform.concurrency.warning') }}
                 </div>
 
+                <div
+                  v-for="key in performanceToggles"
+                  :key="key"
+                  class="mb-4 space-y-1 text-[13px]"
+                >
+                  <div class="flex items-center gap-2 text-slate-700 dark:text-slate-200">
+                    <ToggleSwitch v-model="form.config[key]" :inputId="`cron-${key}`" />
+                    <label :for="`cron-${key}`" class="cursor-pointer font-medium">
+                      {{ t(`cronform.concurrency.${key}`) }}
+                    </label>
+                  </div>
+                  <p class="text-slate-500 dark:text-slate-400">
+                    {{ t(`cronform.concurrency.${key}Hint`) }}
+                  </p>
+                </div>
+
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div v-for="field in concurrencyFields" :key="field.key" class="space-y-2">
                     <label
@@ -746,6 +764,8 @@ watch(
                     >
                     <InputNumber
                       v-model="form.config[field.key]"
+                      :disabled="field.key === 'downloaders' && form.config.adaptiveDownloads"
+                      :allowEmpty="false"
                       :min="1"
                       :max="field.max"
                       showButtons

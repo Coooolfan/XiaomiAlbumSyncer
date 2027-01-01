@@ -257,7 +257,7 @@ class XiaoMiApi(private val tokenManager: TokenManager) {
             .build()
         val downloadReq = Request.Builder().url(downloadUrl).ua().post(formBody).build()
         client().executeWithRetry(downloadReq).use { downloadResp ->
-            throwIfNotSuccess(downloadResp.code)
+            check(downloadResp.isSuccessful) { "Request failed with HTTP code ${downloadResp.code}" }
             // 4. 保存文件
             downloadResp.body.saveToFile(targetPath)
         }

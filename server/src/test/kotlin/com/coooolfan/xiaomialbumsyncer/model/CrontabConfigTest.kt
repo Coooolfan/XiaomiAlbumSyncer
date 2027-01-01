@@ -32,6 +32,8 @@ class CrontabConfigTest {
         assertFalse(config.checkSha1)
         assertEquals(2, config.fetchFromDbSize)
         assertEquals(8, config.downloaders)
+        assertFalse(config.adaptiveDownloads)
+        assertFalse(config.reuseExifTool)
         assertEquals(2, config.verifiers)
         assertEquals(2, config.exifProcessors)
         assertEquals(2, config.fileTimeWorkers)
@@ -82,6 +84,13 @@ class CrontabConfigTest {
         assertFalse(restored.downloadAudios)
         assertFalse(restored.notify)
         assertTrue(restored.subscribeCloudEvents)
+
+        for (adaptive in listOf(false, true)) {
+            for (reuse in listOf(false, true)) {
+                val options = config.copy(adaptiveDownloads = adaptive, reuseExifTool = reuse)
+                assertEquals(options, mapper.readValue<CrontabConfig>(mapper.writeValueAsString(options)))
+            }
+        }
     }
 
     @Test

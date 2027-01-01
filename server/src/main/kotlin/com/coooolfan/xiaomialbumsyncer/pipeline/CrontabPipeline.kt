@@ -3,6 +3,7 @@ package com.coooolfan.xiaomialbumsyncer.pipeline
 import com.coooolfan.xiaomialbumsyncer.controller.SystemConfigController.Companion.NORMAL_SYSTEM_CONFIG
 import com.coooolfan.xiaomialbumsyncer.model.AlbumTimeline
 import com.coooolfan.xiaomialbumsyncer.model.Crontab
+import com.coooolfan.xiaomialbumsyncer.model.CrontabHistory
 import com.coooolfan.xiaomialbumsyncer.model.CrontabHistoryDetail
 import com.coooolfan.xiaomialbumsyncer.model.CrontabSyncMode
 import com.coooolfan.xiaomialbumsyncer.pipeline.stages.DownloadStage
@@ -13,6 +14,7 @@ import com.coooolfan.xiaomialbumsyncer.service.AssetService
 import com.coooolfan.xiaomialbumsyncer.service.CrontabService
 import com.coooolfan.xiaomialbumsyncer.service.NotifyService
 import com.coooolfan.xiaomialbumsyncer.service.SystemConfigService
+import com.coooolfan.xiaomialbumsyncer.utils.DownloadProgress
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import org.noear.solon.annotation.Managed
@@ -37,13 +39,19 @@ class CrontabPipeline(
     private val log = LoggerFactory.getLogger(CrontabPipeline::class.java)
 
     // 从 Crontab 创建一个任务
-    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun execute(
         crontab: Crontab,
     ) {
         // 对资产的刷新操作作为独立步骤执行，不混入后续的并发流，避免状态管理复杂化
         val crontabHistory = crontabService.createCrontabHistory(crontab)
 
+        crontabService.withRunningHistory(crontabHistory) { progress ->
+            executeHistory(crontab, crontabHistory, progress)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun executeHistory(crontab: Crontab, crontabHistory: CrontabHistory, progress: DownloadProgress) {
         when (crontab.syncMode) {
             CrontabSyncMode.CURSOR -> {
                 // 基线为本任务最近一次已提交的游标，按来源读取后续变化记录
@@ -81,11 +89,10 @@ class CrontabPipeline(
         var total = 0
         var success = 0
         var pipeline: Flow<CrontabHistoryDetail> = channelFlow {
-            var currentRows: Int
             var lastId = 0L
-            val pageSize = crontab.config.fetchFromDbSize
+            val pageSize = crontab.config.fetchFromDbSize.coerceIn(1, 20)
 
-            do {
+            while (true) {
                 // 1. 查询需要下载的资产(已经从远程同步好了本地数据库中的资产)
                 val assets = assetService.getAssetsUndownloadByCrontab(
                     crontabHistory.crontab,
@@ -93,24 +100,17 @@ class CrontabPipeline(
                     lastId
                 )
 
-                val details = mutableListOf<CrontabHistoryDetail>()
-
-                assets.forEach { asset ->
-                    val detail = CrontabHistoryDetail.init(crontabHistory, asset)
-                    details.add(detail)
-                }
-
-                // 2. 保存 CrontabHistoryDetail，落库
-                val details2Emit = crontabService.insertCrontabHistoryDetails(details)
-
-                currentRows = assets.size
-                if (currentRows != 0) lastId = assets.last().id
-
-                details2Emit.forEach { send(it) }
-            } while (currentRows > 0)
+                if (assets.isEmpty()) break
+                lastId = assets.last().id
+                val details = assets.map { CrontabHistoryDetail.init(crontabHistory, it) }
+                crontabService.insertCrontabHistoryDetails(details).forEach { send(it) }
+                if (assets.size < pageSize) break
+            }
         }.onEach {
             total++
-        }.processStage("下载", crontab.config.downloaders, downloadStage::process)
+        }.processStage("下载", progress.budget.workers) { context ->
+            downloadStage.process(context, progress)
+        }
 
         // init 已将关闭功能对应的完成标记设为 true，无需再让每个资产穿过空的并发阶段。
         if (crontab.config.checkSha1) {
@@ -143,7 +143,7 @@ class CrontabPipeline(
     private fun Flow<CrontabHistoryDetail>.processStage(
         stage: String,
         concurrency: Int,
-        process: (CrontabHistoryDetail) -> CrontabHistoryDetail,
+        process: suspend (CrontabHistoryDetail) -> CrontabHistoryDetail,
     ): Flow<CrontabHistoryDetail> {
         require(concurrency > 0) { "$stage 阶段并发数必须大于 0" }
         if (concurrency == 1) {
@@ -161,7 +161,7 @@ class CrontabPipeline(
     private suspend fun processStageContext(
         stage: String,
         context: CrontabHistoryDetail,
-        process: (CrontabHistoryDetail) -> CrontabHistoryDetail,
+        process: suspend (CrontabHistoryDetail) -> CrontabHistoryDetail,
     ): CrontabHistoryDetail? = try {
         process(context)
     } catch (err: Throwable) {

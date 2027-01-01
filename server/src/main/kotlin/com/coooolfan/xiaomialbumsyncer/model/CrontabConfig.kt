@@ -44,4 +44,10 @@ data class CrontabConfig(
     val notify: Boolean = true,
 
     val subscribeCloudEvents: Boolean = false,
+
+    // 关闭自适应时使用 downloaders 指定的并发数。
+    val adaptiveDownloads: Boolean = false,
+
+    // 仅在 ExifTool 支持 -stay_open 和逐条命令状态时启用。
+    val reuseExifTool: Boolean = false,
 )

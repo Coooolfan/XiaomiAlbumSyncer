@@ -354,6 +354,16 @@ function stopPolling() {
   lastFetchTime.value = 0
 }
 
+function formatBytes(value: number) {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB']
+  let i = 0
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024
+    i++
+  }
+  return `${value.toLocaleString(locale.value, { maximumFractionDigits: 2 })} ${units[i]}`
+}
+
 function getPercent(val?: number) {
   if (val === undefined || !currentStats.value?.assetCount) return 0
   return Math.min(100, Math.round((val / currentStats.value.assetCount) * 100))
@@ -656,6 +666,42 @@ onUnmounted(() => {
                   currentStats.assetCount ?? '-'
                 }}</span>
               </div>
+
+              <dl
+                class="grid grid-cols-2 gap-2 text-[13px] text-slate-500 dark:text-slate-400 empty:hidden"
+              >
+                <div v-if="currentStats.bytesPerSecond != null">
+                  <dt>{{ t('schedule.row.transferRate') }}</dt>
+                  <dd class="font-mono text-blue-700 dark:text-blue-300">
+                    {{ formatBytes(currentStats.bytesPerSecond) }}/s
+                  </dd>
+                </div>
+                <div v-if="currentStats.downloadedBytes != null">
+                  <dt>{{ t('schedule.row.transferred') }}</dt>
+                  <dd class="font-mono text-blue-700 dark:text-blue-300">
+                    {{ formatBytes(currentStats.downloadedBytes) }}
+                  </dd>
+                </div>
+                <div
+                  v-if="currentStats.activeDownloads != null || currentStats.downloadLimit != null"
+                >
+                  <dt>{{ t('schedule.row.activeDownloads') }}</dt>
+                  <dd class="font-mono text-slate-700 dark:text-slate-200">
+                    {{ currentStats.activeDownloads ?? '—' }} /
+                    {{ currentStats.downloadLimit ?? '—' }}
+                  </dd>
+                </div>
+                <div v-if="currentStats.adaptiveDownloads != null">
+                  <dt>{{ t('schedule.row.downloadMode') }}</dt>
+                  <dd class="text-slate-700 dark:text-slate-200">
+                    {{
+                      currentStats.adaptiveDownloads
+                        ? t('schedule.row.adaptive')
+                        : t('schedule.row.manual')
+                    }}
+                  </dd>
+                </div>
+              </dl>
 
               <div v-if="currentStats.downloadCompletedCount !== undefined" class="text-[13px]">
                 <div class="mb-1 flex items-center justify-between">

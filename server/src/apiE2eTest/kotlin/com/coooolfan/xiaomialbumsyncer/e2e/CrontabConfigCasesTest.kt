@@ -74,6 +74,8 @@ class CrontabConfigCasesTest {
         assertFalse(first.input.getValue("rewriteExifTime") as Boolean)
         assertTrue(first.expected.getValue("skipExistingFile") as Boolean)
         assertEquals(8, first.expected.getValue("downloaders"))
+        assertEquals(false, first.expected.getValue("adaptiveDownloads"))
+        assertEquals(false, first.expected.getValue("reuseExifTool"))
         assertNull(first.expected["rewriteExifTimeZone"])
 
         val last = CrontabConfigCases.decode(CrontabConfigCases.total - 1)

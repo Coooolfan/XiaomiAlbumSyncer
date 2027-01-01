@@ -70,7 +70,7 @@ fun ResponseBody.saveToFile(targetPath: Path) {
 
     byteStream().use { inputStream ->
         targetFile.outputStream().use { outputStream ->
-            inputStream.copyTo(outputStream, bufferSize = 8192)
+            inputStream.copyDownloadTo(outputStream)
         }
     }
 }

@@ -15,6 +15,7 @@ import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabUpdateInput
 import com.coooolfan.xiaomialbumsyncer.utils.CrontabHistoryFailedDetailsCountResolver
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import kotlinx.coroutines.runBlocking
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.babyfish.jimmer.sql.dialect.SQLiteDialect
 import org.babyfish.jimmer.sql.kt.KSqlClient
@@ -24,6 +25,7 @@ import org.babyfish.jimmer.sql.runtime.DefaultDatabaseNamingStrategy
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -244,6 +246,112 @@ class CrontabServiceTest {
             assertEquals(1L, resolved[partialHistory])
             assertEquals(2L, resolved[failedHistory])
             assertEquals(0L, resolved[interruptedHistory])
+
+            // 下载流水线持有完整历史和只加载名称的相册，插入明细不能级联保存这些关联。
+            runBlocking {
+                val history = service.createCrontabHistory(crontab)
+                service.withRunningHistory(history) {
+                    service.finishCrontabHistoryFetchedAllAssets(history)
+                    val items = listOf(asset2, asset1).mapIndexed { i, source ->
+                        CrontabHistoryDetail {
+                            crontabHistory = history
+                            asset = Asset(source) {
+                                this.album = Album { id = album.id; name = "loaded-name" }
+                            }
+                            downloadTime = Instant.EPOCH
+                            filePath = "/tmp/${source.id}.jpg"
+                            downloadCompleted = i == 0
+                            sha1Verified = true
+                            exifFilled = false
+                            fsTimeUpdated = true
+                        }
+                    }
+                    assertTrue(service.insertCrontabHistoryDetails(emptyList()).isEmpty())
+                    val invalid = CrontabHistoryDetail(items.last()) { asset = Asset { id = Long.MAX_VALUE } }
+                    assertThrows(Exception::class.java) {
+                        service.insertCrontabHistoryDetails(listOf(items.first(), invalid))
+                    }
+                    assertEquals(0L, service.getCrontabCurrentStats(crontab.id).assetCount)
+                    val saved = service.insertCrontabHistoryDetails(items)
+                    assertEquals(2, saved.map { it.id }.toSet().size)
+                    saved.zip(items).forEach { (row, item) ->
+                        val actual = sql.findOneById(CrontabHistoryDetail::class, row.id)
+                        assertEquals(item.filePath, actual.filePath)
+                        assertEquals(item.asset.id, row.asset.id)
+                        assertEquals("loaded-name", row.asset.album.name)
+                        assertEquals(accountId, row.crontabHistory.crontab.accountId)
+                    }
+                    assertEquals("Camera", sql.findOneById(Album::class, album.id).name)
+                    val stats = service.getCrontabCurrentStats(crontab.id)
+                    assertEquals(listOf(2L, 1L, 1L, 0L, 0L), listOf(stats.assetCount, stats.downloadCompletedCount,
+                        stats.sha1VerifiedCount, stats.exifFilledCount, stats.fsTimeUpdatedCount))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun statsTrackOnlyTheCurrentHistoryAndResetAfterAbort(@TempDir directory: Path) {
+        withTestService(directory) { sql, service, _ ->
+            val account = insertAccount(sql, CloudProvider.XIAOMI, "10010")
+            val config = baseConfig(false).copy(downloaders = 3, reuseExifTool = true)
+            val crontab = service.createCrontab(
+                CrontabCreateInput(
+                    name = "running", description = "", enabled = true, syncMode = CrontabSyncMode.FULL,
+                    config = config, accountId = account, albumIds = emptyList(),
+                ),
+                CRONTAB_WITH_ALBUMS_FETCHER,
+            )
+            // 中断记录的时间比本轮更晚，不能依赖时钟排序猜测当前 ID。
+            sql.saveCommand(CrontabHistory {
+                crontabId = crontab.id
+                startTime = Instant.now().plusSeconds(3600)
+                endTime = null
+                fetchedAllAssets = true
+            }, SaveMode.INSERT_ONLY).execute()
+            fun stats() = service.getCrontabCurrentStats(crontab.id)
+            assertNull(stats().historyId)
+            val aborted = assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    val history = service.createCrontabHistory(crontab)
+                    service.withRunningHistory(history) { progress ->
+                        assertEquals(history.id, stats().historyId)
+                        assertNull(stats().assetCount)
+                        assertTrue(history.crontab.config.reuseExifTool)
+                        service.finishCrontabHistoryFetchedAllAssets(history)
+                        progress.transfer {
+                            progress.written(4096)
+                            val current = stats()
+                            assertFalse(current.adaptiveDownloads)
+                            assertEquals(3, current.downloadLimit)
+                            assertEquals(0L, current.assetCount)
+                            assertEquals(4096L, current.downloadedBytes)
+                            assertEquals(1, current.activeDownloads)
+                            assertTrue(current.bytesPerSecond > 0)
+                        }
+                        error("simulated abort")
+                    }
+                }
+            }
+            assertEquals("simulated abort", aborted.message)
+            assertNull(stats().historyId)
+            assertEquals(0L, stats().downloadedBytes)
+            val updated = service.updateCrontab(
+                crontab.id,
+                CrontabUpdateInput(config = config.copy(adaptiveDownloads = true, reuseExifTool = false)),
+                CRONTAB_WITH_ALBUMS_FETCHER,
+            )
+            runBlocking {
+                val history = service.createCrontabHistory(updated)
+                service.withRunningHistory(history) {
+                    assertTrue(stats().adaptiveDownloads)
+                    assertEquals(16, stats().downloadLimit)
+                    assertFalse(history.crontab.config.reuseExifTool)
+                    assertEquals(0L, stats().downloadedBytes)
+                    service.finishCrontabHistory(history)
+                    assertNull(stats().historyId)
+                }
+            }
         }
     }
 

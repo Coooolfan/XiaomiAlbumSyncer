@@ -6,6 +6,7 @@ import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.babyfish.jimmer.sql.kt.KSqlClient
+import org.babyfish.jimmer.sql.kt.ast.expression.eq
 import org.noear.solon.annotation.Managed
 import java.nio.file.Path
 
@@ -24,11 +25,13 @@ class CloudMediaService(private val sql: KSqlClient, private val xiaomi: XiaoMiA
     }
 
     fun download(accountId: Long, asset: Asset, path: Path): Boolean {
-        val album = requireNotNull(sql.findById(Album::class, asset.album.id)) { "资产所属相册不存在" }
-        require(album.accountId == accountId) { "资产所属账号与下载账号不一致" }
-        return if (isICloud(album.accountId)) {
-            val zone = ICloudAlbumKey.decode(album.remoteKey).zone
-            icloud.download(album.accountId, zone, asset, path)
-        } else xiaomi.downloadAsset(album.accountId, asset, path)
+        val album = sql.executeQuery(Album::class) {
+            where(table.id eq asset.album.id)
+            select(table.accountId, table.remoteKey, table.account.provider)
+        }.singleOrNull() ?: throw IllegalArgumentException("资产所属相册不存在")
+        require(album._1 == accountId) { "资产所属账号与下载账号不一致" }
+        return if (album._3 == CloudProvider.ICLOUD) {
+            icloud.download(accountId, ICloudAlbumKey.decode(album._2).zone, asset, path)
+        } else xiaomi.downloadAsset(accountId, asset, path)
     }
 }

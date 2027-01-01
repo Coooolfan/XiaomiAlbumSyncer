@@ -38,7 +38,8 @@ class ExifProcessingStage(
 
             val config = ExifRewriteConfig(
                 Path(systemConfig.exifToolPath),
-                rewriteExifTimeZone.toTimeZone()
+                rewriteExifTimeZone.toTimeZone(),
+                reuseExifTool = context.crontabHistory.crontab.config.reuseExifTool,
             )
 
             log.info("开始处理资产 {} 的 EXIF 时间", context.asset.id)

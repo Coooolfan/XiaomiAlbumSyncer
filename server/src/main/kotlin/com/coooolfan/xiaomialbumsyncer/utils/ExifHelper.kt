@@ -37,12 +37,12 @@ fun rewriteImageExifTime(asset: Asset, path: Path, config: ExifRewriteConfig) {
             path.toString()
         )
 
-    runExifTool(config.exifToolPath, rewriteArgs, failedConditionIsSuccess = true)
+    runExifTool(config.exifToolPath, rewriteArgs, failedConditionIsSuccess = true, reuseExifTool = config.reuseExifTool)
 }
 
 fun rewriteVideoExifTime(asset: Asset, path: Path, config: ExifRewriteConfig) {
-    val videoExistTagJson =
-        Solon.context().objectMapper.readTree(runExifTool(config.exifToolPath, listOf("-j", "-G", path.toString())))[0]
+    val tags = runExifTool(config.exifToolPath, listOf("-j", "-G", path.toString()), reuseExifTool = config.reuseExifTool)
+    val videoExistTagJson = Solon.context().objectMapper.readTree(tags)[0]
     val needRewriteTags = VIDEO_DATA_TAG.filter {
         val tagValue = videoExistTagJson.get(it)?.asText()
         tagValue == null || tagValue.startsWith("0000:00:00 00:00:00")
@@ -55,10 +55,24 @@ fun rewriteVideoExifTime(asset: Asset, path: Path, config: ExifRewriteConfig) {
     val rewriteArgs =
         needRewriteTags.map { "-$it=$tagValue" } + listOf("-overwrite_original", path.toString())
 
-    runExifTool(config.exifToolPath, rewriteArgs)
+    runExifTool(config.exifToolPath, rewriteArgs, reuseExifTool = config.reuseExifTool)
 }
 
-fun runExifTool(binPath: Path, args: List<String>, failedConditionIsSuccess: Boolean = false): String {
+private val exifToolRunner by lazy { ExifToolRunner() }
+
+fun runExifTool(
+    binPath: Path,
+    args: List<String>,
+    failedConditionIsSuccess: Boolean = false,
+    reuseExifTool: Boolean = false,
+): String {
+    if (reuseExifTool && canUseStayOpen(binPath, args)) {
+        return exifToolRunner.run(binPath, args, failedConditionIsSuccess)
+    }
+    return runExifToolOnce(binPath, args, failedConditionIsSuccess)
+}
+
+internal fun runExifToolOnce(binPath: Path, args: List<String>, failedConditionIsSuccess: Boolean): String {
     val command = listOf(binPath.toString()) + args
 
     val process = ProcessBuilder(command)
@@ -83,16 +97,7 @@ fun runExifTool(binPath: Path, args: List<String>, failedConditionIsSuccess: Boo
 
     readerThread.join(5000)
 
-    val exitCode = process.exitValue()
-    val outputText = output.toString().trim()
-    val skippedByCondition = failedConditionIsSuccess &&
-            exitCode == EXIF_TOOL_FAILED_CONDITION_EXIT_CODE &&
-            EXIF_TOOL_FAILED_CONDITION_REGEX.containsMatchIn(outputText)
-    if (exitCode != 0 && !skippedByCondition) {
-        throw RuntimeException("ExifTool failed (exit code: $exitCode): $outputText")
-    }
-
-    return outputText
+    return ExifToolReply(process.exitValue(), output.toString().trim()).checkedOutput(failedConditionIsSuccess)
 }
 
 fun Instant.formatExif(zone: ZoneOffset = ZoneOffset.UTC): String {
@@ -101,7 +106,8 @@ fun Instant.formatExif(zone: ZoneOffset = ZoneOffset.UTC): String {
 
 data class ExifRewriteConfig(
     val exifToolPath: Path,
-    val timeZone: TimeZone
+    val timeZone: TimeZone,
+    val reuseExifTool: Boolean = false,
 )
 
 const val IMAGE_DATA_TAG: String = "EXIF:DateTimeOriginal"
@@ -110,10 +116,6 @@ const val IMAGE_TIMEZONE_TAG: String = "EXIF:OffsetTimeOriginal"
 
 const val IMAGE_TIME_MISSING_CONDITION: String =
     "not defined \$DateTimeOriginal or \$DateTimeOriginal =~ /^0000:00:00 00:00:00/"
-
-private const val EXIF_TOOL_FAILED_CONDITION_EXIT_CODE = 2
-
-private val EXIF_TOOL_FAILED_CONDITION_REGEX = Regex("""\b\d+ files? failed condition\b""")
 
 val VIDEO_DATA_TAG = listOf(
     "QuickTime:MediaCreateDate",

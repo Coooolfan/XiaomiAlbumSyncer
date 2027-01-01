@@ -341,7 +341,8 @@
   "name":"com.coooolfan.xiaomialbumsyncer.controller.CrontabController$Companion"
 },
 {
-  "name":"com.coooolfan.xiaomialbumsyncer.controller.CrontabCurrentStats"
+  "name":"com.coooolfan.xiaomialbumsyncer.controller.CrontabCurrentStats",
+  "allPublicMethods":true
 },
 {
   "name":"com.coooolfan.xiaomialbumsyncer.controller.IsInitResponse",
