@@ -8,6 +8,8 @@ import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabCreateInput
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabUpdateInput
 import com.coooolfan.xiaomialbumsyncer.utils.queryFailedDetailsCountByHistoryIds
+import com.coooolfan.xiaomialbumsyncer.utils.DownloadBudget
+import com.coooolfan.xiaomialbumsyncer.utils.DownloadProgress
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager
 import org.babyfish.jimmer.Page
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
@@ -23,6 +25,7 @@ import java.nio.file.Path
 import java.time.Instant
 import java.time.ZoneId
 import java.util.*
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.Path
 
 @Managed
@@ -86,37 +89,61 @@ class CrontabService(private val sql: KSqlClient) {
 
     fun isCrontabRunning(crontabId: Long): Boolean = taskScheduler.checkIsRunning(crontabId)
 
-    fun getCrontabCurrentStats(crontabId: Long): CrontabCurrentStats {
-        if (!taskScheduler.checkIsRunning(crontabId))
-            return CrontabCurrentStats() // 没有正在运行
+    private class ActiveHistory(val id: Long, val downloads: DownloadProgress)
+    private val activeHistories = ConcurrentHashMap<Long, ActiveHistory>()
 
-        val runningCrontabHistory = sql.createQuery(CrontabHistory::class) {
+    // 每轮独立计量，避免把中断后未写入结束时间的旧历史当作本轮执行。
+    internal suspend fun withRunningHistory(history: CrontabHistory, process: suspend (DownloadProgress) -> Unit) {
+        val crontab = history.crontab
+        val config = crontab.config
+        val budget = DownloadBudget(config.adaptiveDownloads, config.downloaders)
+        val run = ActiveHistory(history.id, DownloadProgress(budget))
+        check(activeHistories.putIfAbsent(crontab.id, run) == null) { "本任务已有执行中的历史" }
+        try {
+            process(run.downloads)
+        } finally {
+            activeHistories.remove(crontab.id, run)
+        }
+    }
+
+    fun getCrontabCurrentStats(crontabId: Long): CrontabCurrentStats {
+        val run = activeHistories[crontabId] ?: return CrontabCurrentStats()
+        val fetched = sql.createQuery(CrontabHistory::class) {
+            where(table.id eq run.id)
             where(table.crontabId eq crontabId)
             where(table.endTime.isNull())
-            orderBy(table.startTime.desc())
-            select(table)
-        }.limit(1).execute().firstOrNull() ?: return CrontabCurrentStats() // 没有正在运行
+            select(table.fetchedAllAssets)
+        }.execute().firstOrNull() ?: return CrontabCurrentStats()
 
-        if (!runningCrontabHistory.fetchedAllAssets) {
-            return CrontabCurrentStats(Instant.now())
-        }
-
-        fun countAtStage(stage: Int): Long? = sql.createQuery(CrontabHistoryDetail::class) {
-            where(table.crontabHistoryId eq runningCrontabHistory.id)
-            if (stage >= 1) where(table.downloadCompleted eq true)
-            if (stage >= 2) where(table.sha1Verified eq true)
-            if (stage >= 3) where(table.exifFilled eq true)
-            if (stage >= 4) where(table.fsTimeUpdated eq true)
-            select(count(table))
-        }.execute().firstOrNull()
-
+        // 以同一份快照累计各阶段的完成数，后续阶段必须满足所有前置条件。
+        val counts = if (!fetched) null else sql.executeQuery(CrontabHistoryDetail::class) {
+            where(table.crontabHistoryId eq run.id)
+            val d = table.downloadCompleted
+            val s = table.sha1Verified
+            val e = table.exifFilled
+            select(
+                count(table),
+                sql(Long::class, "count(case when %e then 1 end)", d),
+                sql(Long::class, "count(case when %e and %e then 1 end)", d, s),
+                sql(Long::class, "count(case when %e and %e and %e then 1 end)", d, s, e),
+                sql(Long::class, "count(case when %e and %e and %e and %e then 1 end)", d, s, e, table.fsTimeUpdated),
+            )
+        }.single()
+        val progress = run.downloads.snapshot()
+        if (activeHistories[crontabId] !== run) return CrontabCurrentStats()
         return CrontabCurrentStats(
-            Instant.now(),
-            countAtStage(0),
-            countAtStage(1),
-            countAtStage(2),
-            countAtStage(3),
-            countAtStage(4),
+            ts = Instant.now(),
+            assetCount = counts?._1,
+            downloadCompletedCount = counts?._2,
+            sha1VerifiedCount = counts?._3,
+            exifFilledCount = counts?._4,
+            fsTimeUpdatedCount = counts?._5,
+            downloadedBytes = progress.downloadedBytes,
+            bytesPerSecond = progress.bytesPerSecond,
+            activeDownloads = progress.activeDownloads,
+            downloadLimit = run.downloads.budget.limit,
+            adaptiveDownloads = run.downloads.budget.adaptive,
+            historyId = run.id,
         )
     }
 
@@ -160,6 +187,7 @@ class CrontabService(private val sql: KSqlClient) {
                 allScalarFields()
                 crontab {
                     allScalarFields()
+                    accountId()
                     albumIds()
                 }
             },
@@ -193,33 +221,23 @@ class CrontabService(private val sql: KSqlClient) {
     }
 
     fun insertCrontabHistoryDetails(details: List<CrontabHistoryDetail>): List<CrontabHistoryDetail> {
-        val details2Save = details.map { origin ->
+        if (details.isEmpty()) return emptyList()
+        val records = details.map { origin ->
             CrontabHistoryDetail(origin) {
+                // 原对象已带有关联图，仅重设相同的 ID 不会卸载已加载的相册等字段。
                 crontabHistory = CrontabHistory { id = origin.crontabHistory.id }
                 asset = Asset { id = origin.asset.id }
             }
-        }.toCollection(mutableListOf())
-
-        val saveResult = sql.saveEntitiesCommand(details2Save, SaveMode.INSERT_ONLY).execute()
-
-        val saveIds = saveResult.items.map { it.modifiedEntity.id }.toCollection(mutableListOf())
-
-        return sql.executeQuery(CrontabHistoryDetail::class) {
-            where(table.id valueIn saveIds)
-            select(table.fetchBy {
-                allScalarFields()
-                crontabHistory {
-                    allScalarFields()
-                    crontab {
-                        allScalarFields()
-                        accountId()
-                    }
-                }
-                asset {
-                    allScalarFields()
-                    album()
-                }
-            })
+        }
+        // 只在小批量写入期间持有事务，不跨越下载、文件操作或协程挂起点。
+        return sql.transaction {
+            val saved = sql.saveEntitiesCommand(records, SaveMode.INSERT_ONLY).execute().items
+            check(saved.size == details.size) { "未能写入全部历史明细" }
+            details.mapIndexed { index, detail ->
+                val row = saved[index].modifiedEntity
+                check(row.asset.id == detail.asset.id && row.crontabHistory.id == detail.crontabHistory.id)
+                CrontabHistoryDetail(detail) { id = row.id }
+            }
         }
     }
 

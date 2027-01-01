@@ -25,6 +25,8 @@ object CrontabConfigCases {
         "downloadAudios" to true,
         "notify" to true,
         "subscribeCloudEvents" to false,
+        "adaptiveDownloads" to false,
+        "reuseExifTool" to false,
         "rewriteExifTimeZone" to null,
     )
 
@@ -44,6 +46,9 @@ object CrontabConfigCases {
         Dimension("downloadVideos", listOf(false, true)),
         Dimension("rewriteExifTime", listOf(false, true)),
         Dimension("rewriteExifTimeZone", listOf(Omit, ExplicitNull, "UTC")),
+        // 历史配置不含这两个开关，响应应显式给出默认值。
+        Dimension("adaptiveDownloads", listOf(Omit)),
+        Dimension("reuseExifTool", listOf(Omit)),
     )
 
     val total: Int = dimensions.fold(1) { acc, dimension -> acc * dimension.states.size }
@@ -51,6 +56,7 @@ object CrontabConfigCases {
     val declaredFieldNames: Set<String> = fixedValues.keys + dimensions.mapTo(linkedSetOf()) { it.field }
     val optionalFieldNames: Set<String> = setOf(
         "skipExistingFile", "rewriteFileSystemTime", "checkSha1", "downloadAudios", "notify", "subscribeCloudEvents",
+        "adaptiveDownloads", "reuseExifTool",
         "fetchFromDbSize", "downloaders", "verifiers", "exifProcessors", "fileTimeWorkers",
     )
     val nullableFieldNames: Set<String> = setOf("rewriteExifTimeZone")
@@ -58,6 +64,7 @@ object CrontabConfigCases {
     val booleanFields: Set<String> = setOf(
         "downloadImages", "downloadVideos", "rewriteExifTime",
         "skipExistingFile", "rewriteFileSystemTime", "checkSha1", "downloadAudios", "notify", "subscribeCloudEvents",
+        "adaptiveDownloads", "reuseExifTool",
     )
     val intFields: Set<String> = setOf(
         "fetchFromDbSize", "downloaders", "verifiers", "exifProcessors", "fileTimeWorkers",

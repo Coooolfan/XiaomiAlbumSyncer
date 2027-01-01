@@ -284,6 +284,10 @@ class LegacyConfigStartupSuite {
         assertEquals(9001L, node.path("accountId").asLong())
         assertFalse(node.path("config").has("diffByTimeline"))
         assertFalse(node.path("config").has("expressionTargetPath"))
+        for (field in listOf("adaptiveDownloads", "reuseExifTool")) {
+            val value = node.path("config").path(field)
+            assertTrue(value.isBoolean && !value.booleanValue(), "历史配置的 $field 应为 false，实际为 $value")
+        }
     }
 
     private fun assertMinimalCrontab(node: JsonNode) {

@@ -1914,6 +1914,7 @@
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.controller.CrontabCurrentStats",
+      "allPublicMethods": true,
       "methods": [
         {
           "name": "getAssetCount",

@@ -284,16 +284,6 @@ class CrontabController(private val service: CrontabService) {
 }
 
 /**
- * 定时任务当前统计信息数据类
- *
- * @property ts 统计时间戳
- * @property assetCount 资源总数
- * @property downloadCompletedCount 下载完成数
- * @property sha1VerifiedCount SHA1验证完成数
- * @property exifFilledCount EXIF填充完成数
- * @property fsTimeUpdatedCount 文件系统时间更新完成数
- */
-/**
  * 折叠后的定时任务执行历史分组
  *
  * @property historyId 组内最新一次执行的历史 ID
@@ -312,11 +302,33 @@ data class CrontabHistoryGroup(
     val failedDetailsCount: Long = 0,
 )
 
+/**
+ * 定时任务当前统计信息
+ *
+ * @property ts 统计时间戳
+ * @property assetCount 资源总数
+ * @property downloadCompletedCount 下载完成数
+ * @property sha1VerifiedCount SHA1验证完成数
+ * @property exifFilledCount EXIF填充完成数
+ * @property fsTimeUpdatedCount 文件系统时间更新完成数
+ * @property downloadedBytes 本轮已写入文件的 HTTP 响应字节数，含下载中的文件
+ * @property bytesPerSecond 最近 5 秒的平均写入速率（字节/秒）
+ * @property activeDownloads 正在传输的下载数
+ * @property downloadLimit 本任务当前下载并发上限
+ * @property adaptiveDownloads 本轮是否自动调节下载并发
+ * @property historyId 本轮历史 ID，未执行时为空
+ */
 data class CrontabCurrentStats(
     val ts: Instant? = null,
     val assetCount: Long? = null,
     val downloadCompletedCount: Long? = null,
     val sha1VerifiedCount: Long? = null,
     val exifFilledCount: Long? = null,
-    val fsTimeUpdatedCount: Long? = null
+    val fsTimeUpdatedCount: Long? = null,
+    val downloadedBytes: Long = 0,
+    val bytesPerSecond: Long = 0,
+    val activeDownloads: Int = 0,
+    val downloadLimit: Int = 0,
+    val adaptiveDownloads: Boolean = false,
+    val historyId: Long? = null,
 )

@@ -206,6 +206,12 @@ const messages: typeof zh = {
       statsFetchedAt: 'Stats fetched at',
       statsAge: '{n}s ago',
       totalAssets: 'Total assets',
+      transferRate: 'Download speed',
+      transferred: 'Transferred this run',
+      activeDownloads: 'Active downloads / task limit',
+      downloadMode: 'Download mode',
+      adaptive: 'Adaptive',
+      manual: 'Manual',
       downloadProgress: 'Download progress',
       exifProgress: 'EXIF fill',
       fsTimeProgress: 'Time rewrite',
@@ -481,10 +487,17 @@ const messages: typeof zh = {
     concurrency: {
       title: 'Concurrency & performance',
       warning: "Don't change these values unless you know exactly what they do",
+      adaptiveDownloads: 'Adaptive download concurrency',
+      adaptiveDownloadsHint:
+        'Adjust the number of parallel downloads automatically. Turn off to restore the manual limit.',
+      reuseExifTool: 'Reuse the ExifTool process',
+      reuseExifToolHint:
+        'Keep the process running between EXIF time updates to avoid repeated starts. Requires ExifTool or a compatible tool that supports -stay_open.',
       fetchFromDbSize: 'DB read batch size',
-      fetchFromDbSizeHint: 'Number of assets pulled from the database each time',
-      downloaders: 'Asset downloads',
-      downloadersHint: 'Assets downloaded in parallel',
+      fetchFromDbSizeHint:
+        'Defaults to 2 assets per read. For high concurrency, try 10–20 to reduce database queries.',
+      downloaders: 'Manual download limit',
+      downloadersHint: 'Download 1–50 assets at a time. This setting is saved in adaptive mode.',
       fileTimeWorkers: 'File time rewrite',
       fileTimeWorkersHint: 'File system time rewrite workers',
       verifiers: 'File verification',
