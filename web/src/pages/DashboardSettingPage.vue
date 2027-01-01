@@ -10,11 +10,9 @@ import SystemConfigCard from '@/components/settings/SystemConfigCard.vue'
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
-const { gatewayAuth, isFnos } = storeToRefs(usePlatformStore())
+const { gatewayAuth, isNas } = storeToRefs(usePlatformStore())
 
-const visibleGroups = computed(() =>
-  getVisibleSettingSectionGroups(gatewayAuth.value, isFnos.value),
-)
+const visibleGroups = computed(() => getVisibleSettingSectionGroups(gatewayAuth.value, isNas.value))
 const visibleItems = computed(() => visibleGroups.value.flatMap((g) => g.items))
 const visibleKeys = computed(() => new Set(visibleItems.value.map((i) => i.key)))
 

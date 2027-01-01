@@ -11,6 +11,7 @@ export interface CrontabConfig {
     readonly checkSha1: boolean;
     readonly fetchFromDbSize: number;
     readonly downloaders: number;
+    readonly adaptiveDownloads: boolean;
     readonly verifiers: number;
     readonly exifProcessors: number;
     readonly fileTimeWorkers: number;

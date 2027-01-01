@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from 'primevue/button'
 import ContributionHeatmap from '@/components/ContributionHeatmap.vue'
@@ -9,9 +9,6 @@ import StarNoticeCard from '@/components/StarNoticeCard.vue'
 
 const CronFormDialog = defineAsyncComponent(() => import('@/components/CronFormDialog.vue'))
 const ExecutionDialogs = defineAsyncComponent(() => import('@/components/ExecutionDialogs.vue'))
-const CrontabHistoryDetailsDialog = defineAsyncComponent(
-  () => import('@/components/CrontabHistoryDetailsDialog.vue'),
-)
 import { useToast } from 'primevue/usetoast'
 import { storeToRefs } from 'pinia'
 import { useAccountsStore } from '@/stores/accounts'
@@ -23,19 +20,12 @@ import { useHeatmapTimeline } from '@/composables/useHeatmapTimeline'
 import { useCronForm } from '@/composables/useCronForm'
 import { useCronActions } from '@/composables/useCronActions'
 import { RECORDING_ALBUM_REMOTE_KEY } from '@/utils/album'
-import { formatErrorMessage } from '@/utils/error'
-import { api } from '@/ApiInstance'
-import type { CrontabDto, CrontabHistoryDetailDto } from '@/__generated/model/dto'
 
 const accountsStore = useAccountsStore()
 const albumsStore = useAlbumsStore()
 const crontabsStore = useCrontabsStore()
 const preferencesStore = usePreferencesStore()
 const systemConfigStore = useSystemConfigStore()
-
-type CrontabHistory = CrontabDto['CrontabController/DEFAULT_CRONTAB']['histories'][number]
-type CrontabHistoryDetail =
-  CrontabHistoryDetailDto['CrontabController/CRONTAB_HISTORY_DETAIL_FETCHER']
 
 const { accounts } = storeToRefs(accountsStore)
 const { albums, loaded: albumsLoaded } = storeToRefs(albumsStore)
@@ -129,11 +119,12 @@ watch(
   { immediate: true },
 )
 
-async function fetchCrontabs() {
+async function fetchCrontabs(background = false) {
   try {
     await crontabsStore.fetchCrontabs({ force: true })
   } catch (err) {
     console.error('获取计划任务失败', err)
+    if (background) return
     toast.add({
       severity: 'error',
       summary: t('common.toast.fetchFailed'),
@@ -164,71 +155,31 @@ const {
   validateCronForm,
 })
 
-const showHistoryDetailsDialog = ref(false)
-const selectedHistory = ref<CrontabHistory | null>(null)
-const selectedHistoryRunning = ref(false)
-const historyDetailRows = ref<ReadonlyArray<CrontabHistoryDetail>>([])
-const historyDetailsPageIndex = ref(0)
-const historyDetailsPageSize = ref(10)
-const historyDetailsTotalRowCount = ref(0)
-const historyDetailsLoading = ref(false)
-const historyDetailsError = ref<string | null>(null)
+const pageVisible = ref(!document.hidden)
+let listTimer: number | undefined
 
-async function loadHistoryDetails() {
-  const historyId = selectedHistory.value?.id
-  if (historyId === null || historyId === undefined) {
-    historyDetailRows.value = []
-    historyDetailsTotalRowCount.value = 0
-    historyDetailsError.value = t('schedule.details.historyMissing')
+// 定时启动不经过页面操作。所有任务共用列表刷新，后台标签页暂停轮询。
+function refreshInBackground() {
+  if (
+    !pageVisible.value ||
+    loadingCrons.value ||
+    saving.value ||
+    actionLoading.value ||
+    updatingRow.value != null
+  )
     return
-  }
-
-  historyDetailsLoading.value = true
-  historyDetailsError.value = null
-  try {
-    const page = await api.crontabController.listCrontabHistoryDetails({
-      id: historyId,
-      pageIndex: historyDetailsPageIndex.value,
-      pageSize: historyDetailsPageSize.value,
-    })
-    historyDetailRows.value = page.rows
-    historyDetailsTotalRowCount.value = page.totalRowCount
-  } catch (error) {
-    historyDetailRows.value = []
-    historyDetailsTotalRowCount.value = 0
-    historyDetailsError.value = formatErrorMessage(error, t('schedule.details.loadError'))
-  } finally {
-    historyDetailsLoading.value = false
-  }
+  void fetchCrontabs(true)
 }
 
-async function openHistoryDetails(history: CrontabHistory, running: boolean) {
-  selectedHistory.value = history
-  selectedHistoryRunning.value = running
-  historyDetailsPageIndex.value = 0
-  historyDetailsError.value = null
-  historyDetailRows.value = []
-  historyDetailsTotalRowCount.value = 0
-  showHistoryDetailsDialog.value = true
-  await loadHistoryDetails()
-}
-
-async function handleHistoryDetailsPage(payload: { pageIndex: number; pageSize: number }) {
-  historyDetailsPageIndex.value = payload.pageIndex
-  historyDetailsPageSize.value = payload.pageSize
-  await loadHistoryDetails()
-}
-
-async function refreshHistoryDetails() {
-  await loadHistoryDetails()
+function handleVisibilityChange() {
+  pageVisible.value = !document.hidden
+  if (pageVisible.value) refreshInBackground()
 }
 
 onMounted(async () => {
-  await Promise.all([
-    accountsStore.fetchAccounts(),
-    albumsStore.fetchAlbums(),
-    crontabsStore.fetchCrontabs(),
-  ])
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  listTimer = window.setInterval(refreshInBackground, 15000)
+  await Promise.all([accountsStore.fetchAccounts(), albumsStore.fetchAlbums(), fetchCrontabs()])
   await fetchTimeline().catch((err) => {
     console.error('获取时间线数据失败', err)
   })
@@ -239,14 +190,9 @@ watch(albums, () => {
   scheduleFetch()
 })
 
-watch(showHistoryDetailsDialog, (visible) => {
-  if (visible) return
-  selectedHistory.value = null
-  selectedHistoryRunning.value = false
-  historyDetailRows.value = []
-  historyDetailsPageIndex.value = 0
-  historyDetailsError.value = null
-  historyDetailsTotalRowCount.value = 0
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+  clearInterval(listTimer)
 })
 </script>
 
@@ -272,7 +218,7 @@ watch(showHistoryDetailsDialog, (visible) => {
           rounded
           :loading="loadingCrons"
           v-tooltip.bottom="t('common.action.refresh')"
-          @click="fetchCrontabs"
+          @click="fetchCrontabs()"
         />
         <Button
           :label="t('schedule.newTask')"
@@ -326,7 +272,8 @@ watch(showHistoryDetailsDialog, (visible) => {
         :loading="loadingCrons && !cronsLoaded"
         :album-options="allAlbumOptions"
         :updating-row="updatingRow"
-        @refresh="fetchCrontabs"
+        :page-visible="pageVisible"
+        @refresh="refreshInBackground"
         @create="openCreateCron"
         @edit="openEditCron"
         @delete="(row) => requestAction('delete', row)"
@@ -335,7 +282,6 @@ watch(showHistoryDetailsDialog, (visible) => {
         @execute-exif="(row) => requestAction('executeExif', row)"
         @execute-rewrite-fs-time="(row) => requestAction('executeRewriteFs', row)"
         @clear-history="(row) => requestAction('clearHistory', row)"
-        @view-history-details="openHistoryDetails"
       />
     </div>
 
@@ -371,21 +317,6 @@ watch(showHistoryDetailsDialog, (visible) => {
       :loading="actionLoading"
       @close="closeAction"
       @confirm="confirmAction"
-    />
-
-    <CrontabHistoryDetailsDialog
-      v-if="showHistoryDetailsDialog"
-      v-model:visible="showHistoryDetailsDialog"
-      :history="selectedHistory"
-      :running="selectedHistoryRunning"
-      :rows="historyDetailRows"
-      :page-index="historyDetailsPageIndex"
-      :page-size="historyDetailsPageSize"
-      :total-row-count="historyDetailsTotalRowCount"
-      :loading="historyDetailsLoading"
-      :error="historyDetailsError"
-      @page="handleHistoryDetailsPage"
-      @refresh="refreshHistoryDetails"
     />
   </div>
 </template>

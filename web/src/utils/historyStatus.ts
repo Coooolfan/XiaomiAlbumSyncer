@@ -1,20 +1,17 @@
-export type HistoryRunStatusKind = 'running' | 'completed' | 'partial' | 'failed'
+export type HistoryRunStatusKind =
+  'running' | 'completed' | 'partial' | 'failed' | 'interrupted' | 'unknown'
 
 export interface HistoryRunStatusInput {
   endTime?: string | null
-  running: boolean
+  running?: boolean
   detailsCount: number
   failedDetailsCount?: number
 }
 
 export interface HistoryRunStatusMeta {
   kind: HistoryRunStatusKind
-  labelKey:
-    | 'schedule.status.running'
-    | 'schedule.status.completed'
-    | 'schedule.status.partial'
-    | 'schedule.status.failed'
-  severity: 'info' | 'success' | 'warn' | 'danger'
+  labelKey: `schedule.status.${HistoryRunStatusKind}`
+  severity: 'info' | 'success' | 'warn' | 'danger' | 'secondary'
   dotClass: string
   textClass: string
 }
@@ -30,12 +27,21 @@ export function resolveHistoryRunStatus(input: HistoryRunStatusInput): HistoryRu
         textClass: 'text-blue-700 dark:text-blue-400',
       }
     }
+    if (input.running === false) {
+      return {
+        kind: 'interrupted',
+        labelKey: 'schedule.status.interrupted',
+        severity: 'warn',
+        dotClass: 'bg-amber-500',
+        textClass: 'text-amber-700 dark:text-amber-400',
+      }
+    }
     return {
-      kind: 'failed',
-      labelKey: 'schedule.status.failed',
-      severity: 'danger',
-      dotClass: 'bg-red-500',
-      textClass: 'text-red-700 dark:text-red-400',
+      kind: 'unknown',
+      labelKey: 'schedule.status.unknown',
+      severity: 'secondary',
+      dotClass: 'bg-slate-400',
+      textClass: 'text-slate-500 dark:text-slate-400',
     }
   }
 

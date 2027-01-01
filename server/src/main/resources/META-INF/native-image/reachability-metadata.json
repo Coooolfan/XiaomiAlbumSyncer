@@ -1914,6 +1914,7 @@
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.controller.CrontabCurrentStats",
+      "allPublicMethods": true,
       "methods": [
         {
           "name": "getAssetCount",
@@ -6705,6 +6706,7 @@
         {
           "name": "<init>",
           "parameterTypes": [
+            "com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage",
             "com.coooolfan.xiaomialbumsyncer.pipeline.stages.DownloadStage",
             "com.coooolfan.xiaomialbumsyncer.pipeline.stages.VerificationStage",
             "com.coooolfan.xiaomialbumsyncer.pipeline.stages.ExifProcessingStage",
@@ -7160,6 +7162,30 @@
       "type": "com.coooolfan.xiaomialbumsyncer.platform.AppPlatform"
     },
     {
+      "type": "com.coooolfan.xiaomialbumsyncer.controller.UgosController",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosGatewayAuthFilter",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage$Folder",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
       "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosGatewayAuthFilter",
       "methods": [
         {
@@ -7191,10 +7217,10 @@
       "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$Companion"
     },
     {
-      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$UnixDomainSocket"
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.UnixDomainSocket"
     },
     {
-      "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$UnixDomainSocketFactory"
+      "type": "com.coooolfan.xiaomialbumsyncer.platform.UnixDomainSocketFactory"
     },
     {
       "type": "com.coooolfan.xiaomialbumsyncer.platform.fnos.FnosOpenApiClient$envProvider$1"
@@ -7586,7 +7612,8 @@
         {
           "name": "<init>",
           "parameterTypes": [
-            "org.babyfish.jimmer.sql.kt.KSqlClient"
+            "org.babyfish.jimmer.sql.kt.KSqlClient",
+            "com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage"
           ]
         },
         {
@@ -8591,7 +8618,7 @@
       "methods": [
         {
           "name": "<init>",
-          "parameterTypes": []
+          "parameterTypes": ["com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage"]
         },
         {
           "name": "fillExifTime",

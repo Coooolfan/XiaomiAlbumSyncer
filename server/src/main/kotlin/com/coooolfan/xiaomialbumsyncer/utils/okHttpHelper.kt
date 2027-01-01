@@ -66,11 +66,18 @@ fun throwIfNotSuccess(respCode: Int) {
 // 保存 ResponseBody 到指定文件，自动创建父目录，流式写
 fun ResponseBody.saveToFile(targetPath: Path) {
     val targetFile = targetPath.toFile()
-    targetFile.parentFile?.mkdirs()
+    targetFile.parentFile?.let { if (!it.isDirectory) it.mkdirs() }
 
     byteStream().use { inputStream ->
         targetFile.outputStream().use { outputStream ->
-            inputStream.copyTo(outputStream, bufferSize = 8192)
+            val progress = DownloadProgress.current()
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val count = inputStream.read(buffer)
+                if (count < 0) break
+                outputStream.write(buffer, 0, count)
+                progress?.written(count)
+            }
         }
     }
 }

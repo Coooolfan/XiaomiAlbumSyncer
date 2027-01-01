@@ -8,11 +8,11 @@ import { useI18n } from 'vue-i18n'
 const { t } = useI18n()
 
 type Crontab = CrontabDto['CrontabController/DEFAULT_CRONTAB']
-type CrontabHistory = Crontab['histories'][number]
 
 const props = defineProps<{
   crontabs?: ReadonlyArray<Crontab>
   loading?: boolean
+  pageVisible: boolean
   albumOptions: ReadonlyArray<{ label: string; value: string; shadow?: boolean }>
   updatingRow?: number | null
 }>()
@@ -39,7 +39,6 @@ const emit = defineEmits<{
   (e: 'executeExif', item: Crontab): void
   (e: 'executeRewriteFsTime', item: Crontab): void
   (e: 'clearHistory', item: Crontab): void
-  (e: 'viewHistoryDetails', history: CrontabHistory, running: boolean): void
 }>()
 </script>
 
@@ -74,6 +73,7 @@ const emit = defineEmits<{
         v-for="item in props.crontabs"
         :key="item.id"
         :crontab="item"
+        :page-visible="pageVisible"
         :album-options="props.albumOptions"
         :busy="props.updatingRow === item.id"
         :expanded="expandedIds.has(item.id)"
@@ -85,7 +85,6 @@ const emit = defineEmits<{
         @execute-exif="emit('executeExif', item)"
         @execute-rewrite-fs-time="emit('executeRewriteFsTime', item)"
         @clear-history="emit('clearHistory', item)"
-        @view-history-details="(h, running) => emit('viewHistoryDetails', h, running)"
         @refresh="emit('refresh')"
       />
     </div>

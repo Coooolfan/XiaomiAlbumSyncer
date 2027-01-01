@@ -5,21 +5,26 @@ import Menu from 'primevue/menu'
 import Tag from 'primevue/tag'
 import ToggleSwitch from 'primevue/toggleswitch'
 import type { CrontabDto } from '@/__generated/model/dto'
-import type { CrontabCurrentStats, CrontabHistoryGroup } from '@/__generated/model/static'
-import { computed, onUnmounted, ref, watch } from 'vue'
+import type { CrontabHistoryGroup } from '@/__generated/model/static'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { api } from '@/ApiInstance'
+import { HISTORY_PAGE_SIZE, useCrontabRun } from '@/composables/useCrontabRun'
+import { usePlatformStore } from '@/stores/platform'
 import { displayTargetPath } from '@/utils/crontabForm'
-import { formatErrorMessage } from '@/utils/error'
 import { resolveHistoryRunStatus } from '@/utils/historyStatus'
 
 const { t, locale } = useI18n()
+const platformStore = usePlatformStore()
 
 type Crontab = CrontabDto['CrontabController/DEFAULT_CRONTAB']
-type CrontabHistory = Crontab['histories'][number]
+
+const CrontabHistoryDetailsDialog = defineAsyncComponent(
+  () => import('@/components/CrontabHistoryDetailsDialog.vue'),
+)
 
 const props = defineProps<{
   crontab: Crontab
+  pageVisible: boolean
   albumOptions: ReadonlyArray<{ label: string; value: string; shadow?: boolean }>
   busy?: boolean
   expanded?: boolean
@@ -33,7 +38,6 @@ const emit = defineEmits<{
   (e: 'executeExif'): void
   (e: 'executeRewriteFsTime'): void
   (e: 'clearHistory'): void
-  (e: 'viewHistoryDetails', history: CrontabHistory, running: boolean): void
   (e: 'refresh'): void
   (e: 'toggleExpand'): void
 }>()
@@ -76,144 +80,27 @@ function formatRelative(time?: string) {
   return d.toLocaleDateString(locale.value)
 }
 
-const recentHistories = computed(() => {
-  const list = [...(props.crontab.histories || [])]
-  list.sort((a, b) => (a.startTime < b.startTime ? 1 : -1))
-  return list.slice(0, 5)
-})
-
-const lastHistory = computed(() => recentHistories.value[0])
-
-const HISTORY_PAGE_SIZE = 6
-const historyGroups = ref<ReadonlyArray<CrontabHistoryGroup>>([])
-const historyPageCache = new Map<number, ReadonlyArray<CrontabHistoryGroup>>()
-const historyGroupsTotal = ref(0)
-const historyPageIndex = ref(0)
-const historyLoading = ref(false)
-const historyLoaded = ref(false)
-let historyRequestSeq = 0
-const historyTotalPages = computed(() =>
-  Math.max(1, Math.ceil(historyGroupsTotal.value / HISTORY_PAGE_SIZE)),
-)
-
-// 任务结束后，后端的 history 记录与 running 状态之间没有事务屏障，
-// 此刻拉取可能读到尚未写入的收尾记录，因此按固定间隔补拉几次。
-const HISTORY_RETRY_DELAYS = [300, 1000, 2500, 5000]
-let historyRetryTimer: number | undefined
-let historyRetryStep = 0
-
-function cancelHistoryRetry() {
-  if (historyRetryTimer) {
-    clearTimeout(historyRetryTimer)
-    historyRetryTimer = undefined
-  }
-  historyRetryStep = 0
-}
-
-function scheduleHistoryRetry() {
-  if (historyRetryStep >= HISTORY_RETRY_DELAYS.length) return
-  if (historyRetryTimer) clearTimeout(historyRetryTimer)
-  const delay = HISTORY_RETRY_DELAYS[historyRetryStep++]
-  historyRetryTimer = window.setTimeout(() => {
-    historyRetryTimer = undefined
-    // 轮询计数已完成，本次补拉若仍为空会自行决定是否继续
-    if (props.expanded) loadHistoryGroups(true)
-  }, delay)
-}
-
-function reloadHistoryGroups() {
-  historyRequestSeq++
-  cancelHistoryRetry()
-  historyPageCache.clear()
-  historyLoaded.value = false
-  historyGroupsTotal.value = 0
-  if (!props.expanded) return
-  loadHistoryGroups(true)
-}
-
-async function loadHistoryGroups(allowRetry: boolean) {
-  const cached = historyPageCache.get(historyPageIndex.value)
-  if (cached) {
-    historyGroups.value = cached
-    if (cached.length > 0) cancelHistoryRetry()
-    else if (allowRetry) scheduleHistoryRetry()
-    return
-  }
-  const seq = ++historyRequestSeq
-  historyLoading.value = true
-  try {
-    const page = await api.crontabController.listCrontabHistoryGroups({
-      crontabId: props.crontab.id,
-      pageIndex: historyPageIndex.value,
-      pageSize: HISTORY_PAGE_SIZE,
-    })
-    if (seq !== historyRequestSeq) return
-    historyGroups.value = page.rows
-    historyGroupsTotal.value = page.totalRowCount
-    historyPageCache.set(historyPageIndex.value, page.rows)
-    historyLoaded.value = true
-    if (page.rows.length > 0) cancelHistoryRetry()
-    else if (allowRetry) scheduleHistoryRetry()
-  } catch {
-    if (seq !== historyRequestSeq) return
-    historyGroups.value = []
-    historyGroupsTotal.value = 0
-    if (allowRetry) scheduleHistoryRetry()
-  } finally {
-    if (seq === historyRequestSeq) historyLoading.value = false
-  }
-}
-
-function gotoHistoryPage(delta: number) {
-  const next = historyPageIndex.value + delta
-  if (next < 0 || next >= historyTotalPages.value) return
-  historyPageIndex.value = next
-  loadHistoryGroups(false)
-}
-
-watch(
-  () => props.expanded,
-  (expanded) => {
-    if (expanded && !historyLoaded.value) loadHistoryGroups(true)
-  },
-)
-
-// 执行历史由任务执行过程异步写入，任务结束后必须让上一次拉取的分页缓存失效
-watch(
-  () => props.crontab.histories,
-  (next, prev) => {
-    if (next === prev) return
-    reloadHistoryGroups()
-  },
-  { deep: true },
-)
-
-watch(
-  () => props.crontab.running,
-  (running, prevRunning) => {
-    if (prevRunning && !running) {
-      historyPageIndex.value = 0
-      reloadHistoryGroups()
-    }
-  },
-)
-
-function isGroupRunning(g: CrontabHistoryGroup, index: number) {
-  return !g.endTime && props.crontab.running && historyPageIndex.value === 0 && index === 0
-}
-
-function getGroupStatus(g: CrontabHistoryGroup, index: number) {
-  return resolveHistoryRunStatus({
-    endTime: g.endTime,
-    running: isGroupRunning(g, index),
-    detailsCount: g.detailsCount,
-    failedDetailsCount: g.failedDetailsCount,
-  })
-}
+const {
+  lastHistory,
+  historyGroups,
+  historyGroupsTotal,
+  historyPageIndex,
+  historyTotalPages,
+  historyLoading,
+  historyError,
+  selectedHistory,
+  running,
+  currentStats,
+  jvmMode,
+  lastFetchTime,
+  now,
+  gotoHistoryPage,
+  loadHistoryGroups,
+} = useCrontabRun(props, () => emit('refresh'))
 
 function formatGroupCount(g: CrontabHistoryGroup) {
   if (g.runCount > 1) return t('schedule.row.checks', { n: g.runCount }, g.runCount)
-  if (g.failedDetailsCount > 0 && g.detailsCount > 0) {
+  if (g.endTime && g.failedDetailsCount > 0 && g.detailsCount > 0) {
     return t('schedule.row.assetsProgress', {
       success: Math.max(0, g.detailsCount - g.failedDetailsCount),
       total: g.detailsCount,
@@ -222,37 +109,11 @@ function formatGroupCount(g: CrontabHistoryGroup) {
   return t('schedule.row.assets', { n: g.detailsCount }, g.detailsCount)
 }
 
-function openHistoryGroup(g: CrontabHistoryGroup, index: number) {
-  if (g.runCount !== 1) return
-  emit(
-    'viewHistoryDetails',
-    {
-      id: g.historyId,
-      startTime: g.startTime,
-      endTime: g.endTime,
-      fetchedAllAssets: true,
-      isCompleted: g.endTime != null,
-      detailsCount: g.detailsCount,
-      failedDetailsCount: g.failedDetailsCount,
-    },
-    isGroupRunning(g, index),
-  )
-}
-
 const lastRunStatus = computed(() => {
   const h = lastHistory.value
   if (!h) return null
-  const status = resolveHistoryRunStatus({
-    endTime: h.endTime,
-    running: props.crontab.running,
-    detailsCount: h.detailsCount,
-    failedDetailsCount: h.failedDetailsCount,
-  })
-  return {
-    label: t(status.labelKey),
-    class: status.textClass,
-    dot: status.dotClass,
-  }
+  const group = historyGroups.value.find((g) => g.historyId === h.id)
+  return resolveHistoryRunStatus(group ?? { ...h, running: props.crontab.running || undefined })
 })
 
 const enabledOptionTags = computed(() => {
@@ -303,80 +164,41 @@ function openMoreMenu(event: MouseEvent) {
   moreMenu.value?.toggle(event)
 }
 
-const currentStats = ref<CrontabCurrentStats | null>(null)
-const polling = ref(false)
-const lastFetchTime = ref(0)
-const now = ref(Date.now())
-let pollTimer: number | undefined
-let nowTimer: number | undefined
-
-async function fetchStats() {
-  if (!props.crontab.id) return
-  try {
-    currentStats.value = await api.crontabController.getCrontabCurrentStats({
-      crontabId: props.crontab.id,
-    })
-    if (!currentStats.value.ts) {
-      emit('refresh')
-    }
-    lastFetchTime.value = Date.now()
-  } catch (e: unknown) {
-    console.debug('Failed to fetch stats', e)
-    const msg = formatErrorMessage(e)
-    if (msg.includes('没有正在运行')) {
-      stopPolling()
-      emit('refresh')
-    }
-  }
-}
-
-function startPolling() {
-  if (polling.value) return
-  polling.value = true
-  fetchStats()
-  pollTimer = window.setInterval(fetchStats, 1000)
-  nowTimer = window.setInterval(() => {
-    now.value = Date.now()
-  }, 200)
-}
-
-function stopPolling() {
-  polling.value = false
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = undefined
-  }
-  if (nowTimer) {
-    clearInterval(nowTimer)
-    nowTimer = undefined
-  }
-  currentStats.value = null
-  lastFetchTime.value = 0
-}
-
-function getPercent(val?: number) {
-  if (val === undefined || !currentStats.value?.assetCount) return 0
-  return Math.min(100, Math.round((val / currentStats.value.assetCount) * 100))
+function getPercent(value?: number) {
+  const total = currentStats.value?.assetCount
+  if (value == null || !total) return 0
+  return Math.max(0, Math.min(100, Math.floor((value / total) * 100)))
 }
 
 const downloadPercent = computed(() => getPercent(currentStats.value?.downloadCompletedCount))
+const remainingDownloads = computed(() => {
+  const stats = currentStats.value
+  if (stats?.assetCount == null || stats.downloadCompletedCount == null) return '—'
+  return Math.max(0, stats.assetCount - stats.downloadCompletedCount)
+})
 
-watch(
-  () => props.crontab.running,
-  (v) => {
-    if (v) {
-      startPolling()
-    } else {
-      stopPolling()
-    }
-    if (props.expanded) loadHistoryGroups(true)
-  },
-  { immediate: true },
-)
+function formatBytes(value?: number) {
+  if (value == null || !Number.isFinite(value) || value < 0) return '—'
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB']
+  let i = 0
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024
+    i++
+  }
+  return `${value.toLocaleString(locale.value, { maximumFractionDigits: 2 })} ${units[i]}`
+}
 
-onUnmounted(() => {
-  stopPolling()
-  cancelHistoryRetry()
+const jvmLabel = computed(() => {
+  switch (jvmMode.value) {
+    case 'mixed':
+      return t('schedule.row.jvmMixed')
+    case 'c1':
+      return t('schedule.row.jvmC1')
+    case 'interpreted':
+      return t('schedule.row.jvmInterpreted')
+    default:
+      return jvmMode.value
+  }
 })
 </script>
 
@@ -401,7 +223,7 @@ onUnmounted(() => {
         @click.stop="emit('toggle')"
       >
         <span
-          v-if="crontab.running"
+          v-if="running"
           class="block h-3.5 w-3.5 rounded-full border-2 border-blue-500 border-t-transparent animate-spin"
         />
         <span
@@ -436,7 +258,7 @@ onUnmounted(() => {
 
       <!-- running progress (inline) -->
       <div
-        v-if="crontab.running && currentStats?.assetCount"
+        v-if="running && currentStats?.assetCount"
         class="hidden w-28 shrink-0 items-center gap-2 lg:flex"
       >
         <div class="h-1 flex-1 rounded-full bg-slate-200 dark:bg-slate-700">
@@ -450,7 +272,7 @@ onUnmounted(() => {
         >
       </div>
       <span
-        v-else-if="crontab.running"
+        v-else-if="running"
         class="hidden shrink-0 text-[13px] text-blue-700 dark:text-blue-400 lg:inline"
         >{{ t('schedule.row.running') }}</span
       >
@@ -515,10 +337,11 @@ onUnmounted(() => {
       <!-- last run -->
       <span
         class="hidden shrink-0 items-center gap-1.5 text-[13px] sm:flex"
-        :class="lastRunStatus ? lastRunStatus.class : 'text-slate-300 dark:text-slate-600'"
+        :title="(lastRunStatus && t(lastRunStatus.labelKey)) || undefined"
+        :class="lastRunStatus ? lastRunStatus.textClass : 'text-slate-300 dark:text-slate-600'"
       >
         <template v-if="lastRunStatus">
-          <span class="h-1.5 w-1.5 rounded-full" :class="lastRunStatus.dot" />
+          <span class="h-1.5 w-1.5 rounded-full" :class="lastRunStatus.dotClass" />
           {{ formatRelative(lastHistory?.endTime || lastHistory?.startTime) }}
         </template>
         <template v-else>{{ t('schedule.row.neverRun') }}</template>
@@ -576,6 +399,17 @@ onUnmounted(() => {
                 {{ crontab.enabled ? t('schedule.row.enabled') : t('schedule.row.disabled') }}
               </span>
             </dd>
+            <template v-if="jvmLabel">
+              <dt class="text-slate-500 dark:text-slate-400">{{ t('schedule.row.jvmMode') }}</dt>
+              <dd
+                class="break-words text-slate-700 dark:text-slate-200"
+                :class="{
+                  'font-medium text-amber-700 dark:text-amber-400': jvmMode === 'interpreted',
+                }"
+              >
+                {{ jvmLabel }}
+              </dd>
+            </template>
           </dl>
 
           <div class="flex flex-wrap items-center gap-1.5">
@@ -617,7 +451,7 @@ onUnmounted(() => {
         <!-- right: stats + history -->
         <div class="min-w-0 space-y-3">
           <div
-            v-if="crontab.running"
+            v-if="running"
             class="rounded-md border border-blue-200/60 bg-blue-50/60 p-3 dark:border-blue-900/50 dark:bg-blue-950/20"
           >
             <div class="mb-2 flex items-center justify-between">
@@ -638,7 +472,7 @@ onUnmounted(() => {
                 <span v-if="lastFetchTime" class="font-mono text-[13px] text-blue-500/80">
                   {{
                     t('schedule.row.statsAge', {
-                      n: ((now - lastFetchTime) / 1000).toFixed(1),
+                      n: Math.max(0, Math.floor((now - lastFetchTime) / 1000)),
                     })
                   }}
                 </span>
@@ -657,7 +491,58 @@ onUnmounted(() => {
                 }}</span>
               </div>
 
-              <div v-if="currentStats.downloadCompletedCount !== undefined" class="text-[13px]">
+              <dl
+                class="grid grid-cols-2 gap-x-3 gap-y-2 text-[13px] text-slate-500 dark:text-slate-400"
+              >
+                <div>
+                  <dt>{{ t('schedule.row.transferred') }}</dt>
+                  <dd class="font-mono text-blue-700 dark:text-blue-300">
+                    {{ formatBytes(currentStats.downloadedBytes) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{{ t('schedule.row.transferRate') }}</dt>
+                  <dd class="font-mono text-blue-700 dark:text-blue-300">
+                    {{
+                      currentStats.bytesPerSecond == null
+                        ? '—'
+                        : `${formatBytes(currentStats.bytesPerSecond)}/s`
+                    }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{{ t('schedule.row.activeDownloads') }}</dt>
+                  <dd class="font-mono text-slate-700 dark:text-slate-200">
+                    {{ currentStats.activeDownloads ?? '—' }}
+                  </dd>
+                </div>
+                <template v-if="platformStore.isUgos">
+                  <div>
+                    <dt>{{ t('schedule.row.downloadLimit') }}</dt>
+                    <dd class="font-mono text-slate-700 dark:text-slate-200">
+                      {{ currentStats.downloadLimit ?? '—' }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{{ t('schedule.row.downloadMode') }}</dt>
+                    <dd class="text-slate-700 dark:text-slate-200">
+                      {{
+                        currentStats.adaptiveDownloads
+                          ? t('schedule.row.adaptive')
+                          : t('schedule.row.manual')
+                      }}
+                    </dd>
+                  </div>
+                </template>
+                <div>
+                  <dt>{{ t('schedule.row.remainingDownloads') }}</dt>
+                  <dd class="font-mono text-slate-700 dark:text-slate-200">
+                    {{ remainingDownloads }}
+                  </dd>
+                </div>
+              </dl>
+
+              <div v-if="currentStats.downloadCompletedCount != null" class="text-[13px]">
                 <div class="mb-1 flex items-center justify-between">
                   <span class="text-slate-500 dark:text-slate-400">{{
                     t('schedule.row.downloadProgress')
@@ -666,7 +551,8 @@ onUnmounted(() => {
                     >{{ currentStats.downloadCompletedCount }}
                     <span v-if="currentStats.assetCount" class="text-slate-500 dark:text-slate-400"
                       >/ {{ currentStats.assetCount }}</span
-                    ></span
+                    >
+                    <span v-if="currentStats.assetCount"> · {{ downloadPercent }}%</span></span
                   >
                 </div>
                 <div
@@ -788,20 +674,32 @@ onUnmounted(() => {
               </div>
             </div>
             <div
-              v-if="historyLoading && !historyLoaded"
+              v-if="historyLoading && !historyGroups.length"
               class="text-[13px] text-slate-500 dark:text-slate-400"
             >
               {{ t('common.status.loading') }}
             </div>
+            <div v-else-if="historyError" class="text-[13px] text-amber-700 dark:text-amber-400">
+              {{ t('schedule.row.historyLoadFailed') }}
+              <Button
+                icon="pi pi-refresh"
+                text
+                rounded
+                size="small"
+                :aria-label="t('common.action.refresh')"
+                :loading="historyLoading"
+                @click="loadHistoryGroups()"
+              />
+            </div>
             <div
-              v-else-if="historyGroups.length === 0"
+              v-if="!historyLoading && !historyError && historyGroups.length === 0"
               class="text-[13px] text-slate-500 dark:text-slate-400"
             >
               {{ t('schedule.row.noHistory') }}
             </div>
-            <div v-else class="space-y-0.5">
+            <div v-if="historyGroups.length" class="space-y-0.5">
               <button
-                v-for="(g, idx) in historyGroups"
+                v-for="g in historyGroups"
                 :key="g.historyId + '-' + g.runCount"
                 type="button"
                 class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition-colors"
@@ -810,12 +708,12 @@ onUnmounted(() => {
                     ? 'hover:bg-slate-200/60 dark:hover:bg-slate-800/70'
                     : 'cursor-default'
                 "
-                @click="openHistoryGroup(g, idx)"
+                @click="g.runCount === 1 && (selectedHistory = g)"
               >
                 <div class="flex min-w-0 items-center gap-2">
                   <span
                     class="h-1.5 w-1.5 shrink-0 rounded-full"
-                    :class="getGroupStatus(g, idx).dotClass"
+                    :class="resolveHistoryRunStatus(g).dotClass"
                   />
                   <span class="truncate text-[13px] text-slate-700 dark:text-slate-200">
                     {{ formatTime(g.startTime) }} → {{ formatTime(g.endTime) }}
@@ -826,8 +724,8 @@ onUnmounted(() => {
                     {{ formatGroupCount(g) }}
                   </span>
                   <Tag
-                    :severity="g.runCount > 1 ? 'secondary' : getGroupStatus(g, idx).severity"
-                    :value="t(getGroupStatus(g, idx).labelKey)"
+                    :severity="g.runCount > 1 ? 'secondary' : resolveHistoryRunStatus(g).severity"
+                    :value="t(resolveHistoryRunStatus(g).labelKey)"
                     class="!h-6 !px-2 !text-[13px]"
                   />
                 </div>
@@ -837,6 +735,15 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <CrontabHistoryDetailsDialog
+      v-if="selectedHistory"
+      :key="selectedHistory.historyId"
+      :history="selectedHistory"
+      :history-error="historyError"
+      @close="selectedHistory = null"
+      @refresh="loadHistoryGroups()"
+    />
 
     <Menu
       ref="moreMenu"

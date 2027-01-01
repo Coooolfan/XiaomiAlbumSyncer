@@ -2,6 +2,7 @@ package com.coooolfan.xiaomialbumsyncer.config
 
 import com.coooolfan.xiaomialbumsyncer.controller.CrontabController.Companion.CRONTAB_WITH_ALBUMS_FETCHER
 import com.coooolfan.xiaomialbumsyncer.model.Asset
+import com.coooolfan.xiaomialbumsyncer.service.PatchTargets
 import com.coooolfan.xiaomialbumsyncer.model.Crontab
 import com.coooolfan.xiaomialbumsyncer.model.SystemConfig
 import com.coooolfan.xiaomialbumsyncer.model.enabled
@@ -155,23 +156,26 @@ class TaskScheduler(
     }
 
     fun executeCrontabExifTime(
-        async: Boolean = true, assetPathMap: Map<Asset, Path>,
+        async: Boolean = true, targets: PatchTargets,
         systemConfig: SystemConfig, timeZone: TimeZone
-    ) {
-        if (async) {
-            thread.execute { singleStagePatch.fillExifTime(assetPathMap, systemConfig, timeZone) }
-        } else {
-            singleStagePatch.fillExifTime(assetPathMap, systemConfig, timeZone)
-        }
-    }
+    ) = runPatch(async, targets) { singleStagePatch.fillExifTime(it, systemConfig, timeZone) }
 
-    fun executeCrontabRewriteFileSystemTime(
-        async: Boolean = true, assetPathMap: Map<Asset, Path>
-    ) {
-        if (async) {
-            thread.execute { singleStagePatch.rewriteFileSystemTime(assetPathMap) }
-        } else {
-            singleStagePatch.rewriteFileSystemTime(assetPathMap)
+    fun executeCrontabRewriteFileSystemTime(async: Boolean = true, targets: PatchTargets) =
+        runPatch(async, targets, singleStagePatch::rewriteFileSystemTime)
+
+    private fun runPatch(async: Boolean, targets: PatchTargets, action: (Map<Path, Asset>) -> Unit) {
+        if (!async) return targets.use { it.forEachBatch(action) }
+        try {
+            thread.execute {
+                try {
+                    targets.use { it.forEachBatch(action) }
+                } catch (error: Exception) {
+                    log.error("读取补写明细失败", error)
+                }
+            }
+        } catch (error: Throwable) {
+            targets.close()
+            throw error
         }
     }
 

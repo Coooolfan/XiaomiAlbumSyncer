@@ -11,13 +11,9 @@ fun rewriteFSTime(
     newTimeInstant: Instant
 ) {
 
-    // 这种情况比较罕见
-    if (!Files.exists(path)) {
-        return
-    }
-
     val newFileTime = FileTime.from(newTimeInstant)
     val attributeView = Files.getFileAttributeView(path, BasicFileAttributeView::class.java)
+        ?: throw UnsupportedOperationException("文件系统不支持基本属性")
 
     // 如果某个参数为 null，则对应的时间不会被修改
     attributeView.setTimes(newFileTime, null, newFileTime)

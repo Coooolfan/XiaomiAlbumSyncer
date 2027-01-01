@@ -16,6 +16,10 @@ export interface CrontabHistoryGroup {
      */
     readonly endTime?: string | undefined;
     /**
+     * 该次执行是否仍在运行
+     */
+    readonly running?: boolean | undefined;
+    /**
      * 折叠的执行次数，1 表示未折叠的单条记录
      */
     readonly runCount: number;
