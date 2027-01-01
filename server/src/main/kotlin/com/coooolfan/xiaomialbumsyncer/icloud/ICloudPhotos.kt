@@ -1,7 +1,9 @@
 package com.coooolfan.xiaomialbumsyncer.icloud
 
 import com.coooolfan.xiaomialbumsyncer.model.*
+import com.coooolfan.xiaomialbumsyncer.platform.ugos.ugosStorage
 import com.fasterxml.jackson.databind.JsonNode
+import org.noear.solon.Solon
 import org.noear.solon.annotation.Managed
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
@@ -153,6 +155,7 @@ class ICloudPhotos(private val accounts: ICloudAccountService) {
             // CDN 下载不占用账号认证锁，多个下载器可以并行传输。
             try {
                 client.download(url, path)
+                Solon.context().ugosStorage.validateFile(path)
                 require(Files.size(path) == asset.size) { "iCloud 文件大小不一致，请重试下载" }
                 return true
             } catch (e: ICloudApiException) {

@@ -4,6 +4,7 @@ import com.coooolfan.xiaomialbumsyncer.model.CrontabHistoryDetail
 import com.coooolfan.xiaomialbumsyncer.model.SystemConfig
 import com.coooolfan.xiaomialbumsyncer.model.exifFilled
 import com.coooolfan.xiaomialbumsyncer.model.id
+import com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage
 import com.coooolfan.xiaomialbumsyncer.utils.ExifRewriteConfig
 import com.coooolfan.xiaomialbumsyncer.utils.rewriteExifTime
 import com.coooolfan.xiaomialbumsyncer.utils.toTimeZone
@@ -19,6 +20,7 @@ import kotlin.io.path.Path
 @Managed
 class ExifProcessingStage(
     private val sql: KSqlClient,
+    private val storage: UgosStorage,
 ) {
 
     private val log = LoggerFactory.getLogger(ExifProcessingStage::class.java)
@@ -36,6 +38,7 @@ class ExifProcessingStage(
                 return context
             }
 
+            storage.validateFile(Path(context.filePath))
             val config = ExifRewriteConfig(
                 Path(systemConfig.exifToolPath),
                 rewriteExifTimeZone.toTimeZone()

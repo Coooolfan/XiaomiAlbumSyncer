@@ -44,6 +44,24 @@ const messages: typeof zh = {
       optional: 'Optional',
     },
   },
+  ugos: {
+    initFailed:
+      'Could not obtain a UGOS login token. Reopen XAS in UGREEN NAS. If sign-in still fails, use the desktop client.',
+    gatewayFailed:
+      'Could not verify the UGOS gateway. Check that the app service is running and open XAS in UGREEN NAS.',
+    adminOnly:
+      'Only UGOS administrators can use this app. Sign in as an administrator and reopen the app.',
+    expired: 'Your UGOS session has expired. Sign in again and reopen the app.',
+    pickFolder: 'Select a backup folder',
+    subfolder: 'Optional subfolder, e.g. Camera/Travel',
+    noFolders:
+      'No writable folders. In UGOS Control Panel, choose a Backup folder for XAS in app settings and grant read and write access. Save, restart XAS and refresh.',
+    loadFailed: 'Could not load authorized folders. Check shared folder permissions and refresh.',
+    invalidPath:
+      'Start the path with an authorized folder and do not use parent directory references.',
+    pathHint:
+      'Leave the subfolder blank to save in the selected folder. Change the backup volume in UGOS app settings. Templates must start with the authorized app path.',
+  },
   meta: {
     appName: 'Xiaomi Album Syncer',
     appNameFnos: 'XAS',
@@ -369,6 +387,16 @@ const messages: typeof zh = {
         'Use a full save path template with variable placeholders. It is recommended to start with / for an absolute path.',
       albums: 'Linked albums',
       albumsPlaceholder: 'Select albums',
+    },
+    albumPicker: {
+      search: 'Search albums',
+      count: '{count} / {total} selected',
+      selectAll: 'Select all',
+      clearAll: 'Clear all',
+      selectMatches: 'Select results',
+      clearMatches: 'Deselect results',
+      noMatches: 'No matching albums',
+      empty: 'No albums available for this account',
     },
     fnos: {
       pickFolder: 'Choose Folder',

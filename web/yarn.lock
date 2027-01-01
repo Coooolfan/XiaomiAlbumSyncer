@@ -1354,6 +1354,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@ugreen-nas/core@npm:1.9.0":
+  version: 1.9.0
+  resolution: "@ugreen-nas/core@npm:1.9.0"
+  checksum: 10c0/165a59695a625ae18216106eeefaa1b0c42ba4b442f402b77423366ce6515a247fbc5e2783c6aa40a70c55739f2e5829f88bd44a928ac699fe67543baebf1770
+  languageName: node
+  linkType: hard
+
 "@vitejs/plugin-vue@npm:^6.1.2":
   version: 6.1.2
   resolution: "@vitejs/plugin-vue@npm:6.1.2"
@@ -3979,6 +3986,7 @@ __metadata:
     "@trimjs/web-app": "npm:^0.7.0"
     "@tsconfig/node24": "npm:^24.0.6"
     "@types/node": "npm:24.19.5"
+    "@ugreen-nas/core": "npm:1.9.0"
     "@vitejs/plugin-vue": "npm:^6.1.2"
     "@vue/devtools-api": "npm:^8.2.1"
     "@vue/eslint-config-prettier": "npm:^10.2.0"

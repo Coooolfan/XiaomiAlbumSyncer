@@ -3,6 +3,7 @@ package com.coooolfan.xiaomialbumsyncer.pipeline.stages
 import com.coooolfan.xiaomialbumsyncer.model.CrontabHistoryDetail
 import com.coooolfan.xiaomialbumsyncer.model.fsTimeUpdated
 import com.coooolfan.xiaomialbumsyncer.model.id
+import com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage
 import com.coooolfan.xiaomialbumsyncer.utils.rewriteFSTime
 import org.babyfish.jimmer.sql.kt.KSqlClient
 import org.babyfish.jimmer.sql.kt.ast.expression.eq
@@ -16,6 +17,7 @@ import kotlin.io.path.Path
 @Managed
 class FileTimeStage(
     private val sql: KSqlClient,
+    private val storage: UgosStorage,
 ) {
 
     private val log = LoggerFactory.getLogger(FileTimeStage::class.java)
@@ -28,7 +30,9 @@ class FileTimeStage(
 
         if (context.crontabHistory.crontab.config.rewriteFileSystemTime) {
             log.info("开始处理资产 {} 的文件系统时间", context.asset.id)
-            rewriteFSTime(Path(context.filePath), context.asset.dateTaken)
+            val path = Path(context.filePath)
+            storage.validateFile(path)
+            rewriteFSTime(path, context.asset.dateTaken)
             log.info("资产 {} 的文件系统时间处理完成", context.asset.id)
         }
 

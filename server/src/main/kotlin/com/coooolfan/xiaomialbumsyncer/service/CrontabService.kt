@@ -7,6 +7,7 @@ import com.coooolfan.xiaomialbumsyncer.controller.CrontabHistoryGroup
 import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabCreateInput
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabUpdateInput
+import com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage
 import com.coooolfan.xiaomialbumsyncer.utils.queryFailedDetailsCountByHistoryIds
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.MiPushManager
 import org.babyfish.jimmer.Page
@@ -26,7 +27,7 @@ import java.util.*
 import kotlin.io.path.Path
 
 @Managed
-class CrontabService(private val sql: KSqlClient) {
+class CrontabService(private val sql: KSqlClient, private val storage: UgosStorage) {
 
     // 避免一下循环依赖
     @Inject
@@ -53,6 +54,7 @@ class CrontabService(private val sql: KSqlClient) {
     }
 
     private fun validateCrontabOptions(provider: CloudProvider, mode: CrontabSyncMode, config: CrontabConfig) {
+        storage.validateTarget(config.targetPath)
         require(mode != CrontabSyncMode.TIMELINE || provider != CloudProvider.ICLOUD) {
             "iCloud 不支持时间线同步，请选择全量或位点增量"
         }
@@ -122,7 +124,7 @@ class CrontabService(private val sql: KSqlClient) {
 
 
     fun updateCrontab(crontabId: Long, input: CrontabUpdateInput, fetcher: Fetcher<Crontab>): Crontab {
-        if (input.syncMode != null || input.config != null) {
+        if (input.syncMode != null || input.config != null || (storage.isUgos && input.enabled == true)) {
             val existing = sql.findById(CRONTAB_VALIDATION_FETCHER, crontabId)
                 ?: throw IllegalArgumentException("定时任务不存在")
             validateCrontabOptions(
@@ -146,10 +148,13 @@ class CrontabService(private val sql: KSqlClient) {
                 crontabId
             ) ?: throw IllegalArgumentException("定时任务不存在: $crontabId")
 
+        storage.validateTarget(crontab.config.targetPath)
         taskScheduler.executeCrontab(crontab, true)
     }
 
     fun createCrontabHistory(crontab: Crontab): CrontabHistory {
+        // 手动、定时和云端事件触发均在开始执行时复查授权。
+        storage.validateTarget(crontab.config.targetPath)
         val crontabHistoryId = sql.saveCommand(CrontabHistory {
             crontabId = crontab.id
             startTime = Instant.now()
@@ -414,6 +419,7 @@ class CrontabService(private val sql: KSqlClient) {
         crontabHistoryDetails.forEach { detail ->
             assetPathMap[detail.asset] = Path(detail.filePath)
         }
+        storage.validateFiles(assetPathMap.values)
         return assetPathMap
     }
 

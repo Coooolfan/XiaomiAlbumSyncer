@@ -42,6 +42,21 @@ export default {
       optional: '可选',
     },
   },
+  ugos: {
+    initFailed:
+      '无法获取 UGOS 登录凭证。请在绿联云中重新打开 XAS。若当前客户端仍无法登录，请使用绿联云电脑端。',
+    gatewayFailed: '无法验证 UGOS 网关。请确认应用服务正在运行，并从绿联云打开 XAS。',
+    adminOnly: '仅 UGOS 管理员可以使用此应用。请切换到管理员账号后重新打开。',
+    expired: 'UGOS 登录已失效。请重新登录绿联云并打开应用。',
+    pickFolder: '选择备份文件夹',
+    subfolder: '子目录（选填），例如 手机相册/旅行',
+    noFolders:
+      '暂无可写目录。请在绿联控制面板的应用配置中为 XAS 选择“备份文件夹”并授予读写权限，保存并重启 XAS 后刷新。',
+    loadFailed: '无法读取已授权目录。请检查应用的共享目录权限并刷新。',
+    invalidPath: '保存路径必须以已授权的完整目录开头，且不能包含上级目录跳转。',
+    pathHint:
+      '留空将直接保存到所选文件夹。更换存储空间请修改绿联应用配置中的“备份文件夹”。路径模板须以应用内授权路径开头。',
+  },
   meta: {
     appName: 'Xiaomi Album Syncer',
     appNameFnos: 'XAS',
@@ -363,6 +378,16 @@ export default {
         '使用完整的保存路径模板，支持变量占位符。相对路径将从根目录开始解析，建议以 / 开头。',
       albums: '关联相册',
       albumsPlaceholder: '选择相册',
+    },
+    albumPicker: {
+      search: '搜索相册',
+      count: '已选 {count} / {total}',
+      selectAll: '全选',
+      clearAll: '清空',
+      selectMatches: '全选搜索结果',
+      clearMatches: '取消选中结果',
+      noMatches: '没有匹配的相册',
+      empty: '当前账号暂无可选相册',
     },
     fnos: {
       pickFolder: '选择目录',

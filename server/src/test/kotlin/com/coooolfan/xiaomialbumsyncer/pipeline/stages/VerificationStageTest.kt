@@ -1,13 +1,19 @@
 package com.coooolfan.xiaomialbumsyncer.pipeline.stages
 
+import com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig
 import com.coooolfan.xiaomialbumsyncer.config.ICloudApiProperties
 import com.coooolfan.xiaomialbumsyncer.icloud.ICloudAccountService
 import com.coooolfan.xiaomialbumsyncer.icloud.ICloudPhotos
 import com.coooolfan.xiaomialbumsyncer.model.*
+import com.coooolfan.xiaomialbumsyncer.platform.AppPlatform
+import com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage
 import com.coooolfan.xiaomialbumsyncer.service.CloudMediaService
+import com.coooolfan.xiaomialbumsyncer.service.CrontabService
 import com.coooolfan.xiaomialbumsyncer.service.NotifyService
+import com.coooolfan.xiaomialbumsyncer.utils.SingleStagePatch
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
@@ -34,6 +40,79 @@ class VerificationStageTest {
         Base64.getEncoder().encodeToString(digest),
         Base64.getEncoder().encodeToString(byteArrayOf(1) + digest),
     )
+
+    @Test fun ugosChecksExistingFilesAndTempFilesBeforeSkipOrCleanup() {
+        withDetail(CloudProvider.ICLOUD, checksums.first()) { sql, _, detail ->
+            val storage = ugosStorage()
+            val original = Path.of(detail.filePath)
+            val target = storage.shared!!.resolve("photos/image.jpg")
+            val temp = target.resolveSibling("image.jpg.${detail.id}.tmp")
+            val media = createMedia(sql)
+            val download = DownloadStage(media, sql, storage)
+            val pending = CrontabHistoryDetail(detail) {
+                filePath = target.toString()
+                downloadCompleted = false
+                exifFilled = false
+                fsTimeUpdated = false
+                crontabHistory = CrontabHistory(detail.crontabHistory) {
+                    val task = detail.crontabHistory.crontab
+                    crontab = Crontab(task) {
+                        config = task.config.copy(rewriteExifTime = true, rewriteExifTimeZone = "UTC", rewriteFileSystemTime = true)
+                    }
+                }
+            }
+            Files.createSymbolicLink(target, original)
+            assertThrows(IllegalArgumentException::class.java) { download.process(pending) }
+            assertThrows(IllegalArgumentException::class.java) { VerificationStage(sql, media, storage).process(pending) }
+            assertThrows(IllegalArgumentException::class.java) { FileTimeStage(sql, storage).process(pending) }
+            assertThrows(IllegalArgumentException::class.java) {
+                ExifProcessingStage(sql, storage).process(pending, SystemConfig { exifToolPath = "unused" })
+            }
+            Files.delete(target)
+            Files.write(target, content)
+            Files.createSymbolicLink(temp, original)
+            assertThrows(IllegalArgumentException::class.java) { download.process(pending) }
+            assertTrue(Files.isSymbolicLink(temp))
+            Files.delete(temp)
+            assertTrue(download.process(pending).downloadCompleted)
+            assertArrayEquals(content, Files.readAllBytes(original))
+        }
+    }
+
+    @Test fun ugosChecksHistoricalPathsBeforeDispatchAndAgainWhenPatching() {
+        withDetail(CloudProvider.XIAOMI, "unused") { sql, _, detail ->
+            val storage = ugosStorage()
+            val task = detail.crontabHistory.crontab
+            val folder = storage.shared!!.resolve("photos")
+            sql.saveCommand(Crontab {
+                id = task.id
+                config = task.config.copy(targetPath = folder.toString(), rewriteFileSystemTime = true)
+            }, SaveMode.UPDATE_ONLY).execute()
+            val service = CrontabService(sql, storage)
+            val error = assertThrows(IllegalArgumentException::class.java) {
+                service.executeCrontabRewriteFileSystemTime(task.id)
+            }
+            assertTrue(error.message.orEmpty().contains("授予读写权限"))
+
+            val original = Path.of(detail.filePath)
+            val previous = Files.getLastModifiedTime(original)
+            val queued = Files.write(folder.resolve("queued.jpg"), content)
+            storage.validateFile(queued)
+            Files.delete(queued)
+            Files.createSymbolicLink(queued, original)
+            SingleStagePatch(storage).rewriteFileSystemTime(mapOf(detail.asset to queued))
+            assertEquals(previous, Files.getLastModifiedTime(original))
+        }
+    }
+
+    private fun ugosStorage(): UgosStorage {
+        val root = Files.createDirectory(directory.resolve("shared"))
+        Files.createSymbolicLink(root.resolve("photos"), Files.createDirectory(directory.resolve("media")))
+        return UgosStorage(AppRuntimeConfig(AppPlatform.UGOS), ObjectMapper()).apply {
+            shared = root
+            socket = directory.resolve("missing.sock")
+        }
+    }
 
     @Test fun corruptionClearsDownloadStateAndRemovesFile() {
         checksums.forEach { checksum ->
@@ -116,6 +195,11 @@ class VerificationStageTest {
         }
     }
 
+    private fun createMedia(sql: KSqlClient): CloudMediaService {
+        val notify = NotifyService(sql)
+        return CloudMediaService(sql, XiaoMiApi(TokenManager(sql, notify)), ICloudPhotos(ICloudAccountService(sql, notify, ICloudApiProperties())))
+    }
+
     private fun withDetail(
         provider: CloudProvider,
         checksum: String,
@@ -131,8 +215,7 @@ class VerificationStageTest {
                 setConnectionManager(ConnectionManager.simpleConnectionManager(source))
                 setDatabaseNamingStrategy(DefaultDatabaseNamingStrategy.LOWER_CASE)
             }
-            val notify = NotifyService(sql)
-            val media = CloudMediaService(sql, XiaoMiApi(TokenManager(sql, notify)), ICloudPhotos(ICloudAccountService(sql, notify, ICloudApiProperties())))
+            val media = createMedia(sql)
             val account = sql.saveCommand(ProviderAccount {
                 this.provider = provider
                 nickname = "test"
@@ -192,7 +275,8 @@ class VerificationStageTest {
                 this.asset = asset
                 crontabHistory = CrontabHistory(history) { this.crontab = crontab }
             }
-            action(sql, VerificationStage(sql, media), context)
+            val storage = UgosStorage(AppRuntimeConfig(AppPlatform.STANDALONE), ObjectMapper())
+            action(sql, VerificationStage(sql, media, storage), context)
         }
     }
 }

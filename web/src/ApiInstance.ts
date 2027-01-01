@@ -1,4 +1,5 @@
-import { Api } from './__generated'
+import { Api, type Executor } from './__generated'
+import { isUgosHost, ugosFetch } from '@/utils/ugos'
 import { i18n } from '@/i18n'
 
 export const BASE_URL =
@@ -14,8 +15,7 @@ declare global {
 
 let unauthorizedHandled = false
 
-// 导出全局变量`api`
-export const api = new Api(async ({ uri, method, headers, body }) => {
+const execute: Executor = async ({ uri, method, headers, body }) => {
   const tenant = window.__tenant
   const isFormData = body instanceof FormData
   const fetchHeaders: HeadersInit = {
@@ -26,11 +26,12 @@ export const api = new Api(async ({ uri, method, headers, body }) => {
     // 仅在非FormData时设置content-type，携带二进制文件时，浏览器会自动设置content-type
     fetchHeaders['content-type'] = 'application/json;charset=UTF-8'
   }
-  const response = await fetch(`${BASE_URL}${uri}`, {
+  const init = {
     method,
     body: isFormData ? body : JSON.stringify(body),
     headers: fetchHeaders,
-  })
+  }
+  const response = isUgosHost ? await ugosFetch(uri, init) : await fetch(`${BASE_URL}${uri}`, init)
 
   // 401处理：排除获取token的接口，避免循环；并发的多次 401 只提示并跳转一次
   if (response.status === 401 && !(uri.includes('/api/token') && method.includes('GET'))) {
@@ -66,4 +67,13 @@ export const api = new Api(async ({ uri, method, headers, body }) => {
     return null
   }
   return JSON.parse(text)
-})
+}
+
+export const api = new Api(execute)
+
+export function getUgosSharedFolders(): Promise<{
+  paths: string[]
+  labels?: Record<string, string>
+}> {
+  return execute({ uri: '/api/ugos/shared-folders', method: 'GET' })
+}

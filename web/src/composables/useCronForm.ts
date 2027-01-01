@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { i18n } from '@/i18n'
 import { api } from '@/ApiInstance'
 import { usePlatformStore } from '@/stores/platform'
+import { useUgosFolders } from '@/stores/ugosFolders'
 import type { CrontabDto } from '@/__generated/model/dto'
 import {
   createEmptyCronForm,
@@ -24,11 +25,12 @@ function resolveDefaultTimeZone() {
 export function useCronForm(getDefaultAccountId: () => number) {
   const platformStore = usePlatformStore()
   const defaultTz = resolveDefaultTimeZone()
-  const defaultTargetPath = ref(DEFAULT_DOWNLOAD_PATH)
+  const ugosFolders = useUgosFolders()
+  const defaultTargetPath = ref(platformStore.isUgos ? '' : DEFAULT_DOWNLOAD_PATH)
   const showCronDialog = ref(false)
   const isEditing = ref(false)
   const editingId = ref<number | null>(null)
-  const cronForm = ref<LocalCronForm>(createEmptyCronForm(defaultTz, 0))
+  const cronForm = ref<LocalCronForm>(createEmptyCronForm(defaultTz, 0, defaultTargetPath.value))
   const formErrors = ref<Record<string, string>>({})
   const timeZones = ref<string[]>([])
   const targetPathMountWarning = ref(false)
@@ -52,7 +54,7 @@ export function useCronForm(getDefaultAccountId: () => number) {
   }
 
   function shouldSkipMountCheck(): boolean {
-    return platformStore.isFnos || !showCronDialog.value || !mountCheckPath.value
+    return platformStore.isNas || !showCronDialog.value || !mountCheckPath.value
   }
 
   function scheduleTargetPathMountCheck() {
@@ -113,7 +115,7 @@ export function useCronForm(getDefaultAccountId: () => number) {
     }
   }
 
-  void loadDefaultTargetPath()
+  if (!platformStore.isUgos) void loadDefaultTargetPath()
 
   function openCreateCron() {
     isEditing.value = false
@@ -157,6 +159,8 @@ export function useCronForm(getDefaultAccountId: () => number) {
     const pathValue = cronForm.value.config.targetPath
     if (!pathValue || pathValue.trim() === '')
       errors.targetPath = i18n.global.t('cronform.errors.required')
+    else if (platformStore.isUgos && !ugosFolders.authorizedRoot(pathValue))
+      errors.targetPath = i18n.global.t('ugos.invalidPath')
     if (!cronForm.value.accountId)
       errors.accountId = i18n.global.t('cronform.errors.requiredSelect')
 

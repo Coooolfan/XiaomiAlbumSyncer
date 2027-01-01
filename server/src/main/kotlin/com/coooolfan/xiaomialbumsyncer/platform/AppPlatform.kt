@@ -2,8 +2,9 @@ package com.coooolfan.xiaomialbumsyncer.platform
 
 enum class AppPlatform(val wireValue: String) {
     STANDALONE("standalone"),
-    FNOS("fnos");
+    FNOS("fnos"),
+    UGOS("ugos");
 
     val isGatewayAuth: Boolean
-        get() = this == FNOS
+        get() = this == FNOS || this == UGOS
 }

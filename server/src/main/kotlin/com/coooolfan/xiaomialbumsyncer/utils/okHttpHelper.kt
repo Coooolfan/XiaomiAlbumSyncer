@@ -1,11 +1,13 @@
 package com.coooolfan.xiaomialbumsyncer.utils
 
+import com.coooolfan.xiaomialbumsyncer.platform.ugos.ugosStorage
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody
+import org.noear.solon.Solon
 import java.net.SocketTimeoutException
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -63,10 +65,19 @@ fun throwIfNotSuccess(respCode: Int) {
     if (i != 2 && i != 3) throw IllegalStateException("Request failed with HTTP code $respCode")
 }
 
+private class DownloadTarget(private val path: Path) {
+    fun outputStream(): java.io.OutputStream {
+        val storage = Solon.context().ugosStorage
+        if (storage.isUgos) return storage.openDownload(path)
+        val file = path.toFile()
+        file.parentFile?.let { if (!it.isDirectory) it.mkdirs() }
+        return file.outputStream()
+    }
+}
+
 // 保存 ResponseBody 到指定文件，自动创建父目录，流式写
 fun ResponseBody.saveToFile(targetPath: Path) {
-    val targetFile = targetPath.toFile()
-    targetFile.parentFile?.mkdirs()
+    val targetFile = DownloadTarget(targetPath)
 
     byteStream().use { inputStream ->
         targetFile.outputStream().use { outputStream ->

@@ -1,8 +1,10 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { api } from '@/ApiInstance'
+import { i18n } from '@/i18n'
+import { isUgosHost, ugosError } from '@/utils/ugos'
 
-export type AppPlatform = 'standalone' | 'fnos' | (string & {})
+export type AppPlatform = 'standalone' | 'fnos' | 'ugos' | (string & {})
 
 export const usePlatformStore = defineStore('platform', () => {
   const platform = ref<AppPlatform>('standalone')
@@ -12,11 +14,18 @@ export const usePlatformStore = defineStore('platform', () => {
   let loadPromise: Promise<void> | null = null
 
   const isFnos = computed(() => platform.value === 'fnos')
+  const isUgos = computed(() => platform.value === 'ugos' && gatewayAuth.value)
+  const isNas = computed(() => isFnos.value || isUgos.value)
+  const ugosBlocked = computed(() => !!ugosError.value || (isUgosHost && !isUgos.value))
 
   function applyPlatformInfo(info: { platform?: string; gatewayAuth?: boolean }) {
-    if (typeof info.platform === 'string' && info.platform.trim()) {
-      platform.value = info.platform.trim()
+    // 宿主标记仅用于引导鉴权。网关与页面不匹配时禁止进入普通登录页。
+    const name = typeof info?.platform === 'string' ? info.platform.trim() : ''
+    if (isUgosHost ? info?.platform !== 'ugos' || info.gatewayAuth !== true : name === 'ugos') {
+      ugosError.value = i18n.global.t('ugos.gatewayFailed')
+      return
     }
+    if (name) platform.value = name
     if (typeof info.gatewayAuth === 'boolean') {
       gatewayAuth.value = info.gatewayAuth
     }
@@ -24,7 +33,7 @@ export const usePlatformStore = defineStore('platform', () => {
   }
 
   async function ensureLoaded(): Promise<void> {
-    if (loaded.value) return
+    if (loaded.value || ugosError.value) return
     if (loadPromise) return loadPromise
 
     loadPromise = api.authController
@@ -33,6 +42,10 @@ export const usePlatformStore = defineStore('platform', () => {
         applyPlatformInfo(resp)
       })
       .catch((error) => {
+        if (isUgosHost) {
+          ugosError.value ||= i18n.global.t('ugos.gatewayFailed')
+          return
+        }
         console.warn('Failed to load platform info:', error)
       })
       .finally(() => {
@@ -47,6 +60,10 @@ export const usePlatformStore = defineStore('platform', () => {
     gatewayAuth,
     loaded,
     isFnos,
+    isUgos,
+    isNas,
+    ugosError,
+    ugosBlocked,
     applyPlatformInfo,
     ensureLoaded,
   }

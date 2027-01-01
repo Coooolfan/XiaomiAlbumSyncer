@@ -1,0 +1,60 @@
+spec_version: "2.1"
+app_id: com.personal.xas.ugos
+version: 0.24.0
+support_arch: [amd64, arm64]
+product_series: [nasync]
+supports: [app, pc]
+start_cmd: bin/xas
+dynamic_port:
+  - key: http
+    protocol: tcp
+    scope: loopback
+    inject:
+      - type: env
+        name: SERVER_PORT
+proxy_path: api
+permissions:
+  - NETWORK.ACCESS_INTERNET
+open_type: inner
+tag_types: [backup, utility]
+depend_fw_version: "1.18.0.0000"
+only_admin: true
+allow_add_access_path: true
+parameters:
+  - key: XAS_BACKUP_DIR
+    type: path
+    required: true
+    changeable: true
+    multi: false
+    i18n:
+      zh-CN:
+        name: 备份文件夹
+        description: 在目标存储空间内选择专用文件夹，授予读写权限。更改目录不会迁移已有照片，请检查同步任务的保存路径。
+      en-US:
+        name: Backup folder
+        description: Choose a dedicated folder on the destination volume and grant read and write access. Changing folders does not move existing photos. Review your sync tasks after a change.
+support_migration: false
+license_agreement_link:
+  - https://github.com/Coooolfan/XiaomiAlbumSyncer/blob/main/LICENSE
+source_code_link:
+  - https://github.com/Coooolfan/XiaomiAlbumSyncer
+install_risk:
+  zh-CN: 此应用需联网访问云端账号。请仅授权专用备份目录，并在卸载前备份应用配置。所有 NAS 管理员共享同一个控制台。
+  en-US: This app connects to cloud accounts. Grant a dedicated backup folder only. All NAS administrators share the same console. Back up settings before uninstalling.
+i18n:
+  zh-CN:
+    name: XAS 云相册同步
+    description: 将小米云相册、录音和 iCloud 照片定时同步到绿联 NAS。使用前请在应用设置中授权可读写的备份目录。此版本为社区移植测试版。
+    author: Coooolfan 及贡献者
+    publisher: XAS 社区移植版
+    official: https://xas.coooolfan.com/
+    help: https://xas.coooolfan.com/zh-CN/docs/
+    publisher_link: https://github.com/Coooolfan/XiaomiAlbumSyncer
+  en-US:
+    name: XAS Album Sync
+    description: Back up Xiaomi Cloud albums, recordings and iCloud photos to an authorized NAS folder. Grant read and write access in app settings before use. Unofficial test build.
+    author: Coooolfan and contributors
+    publisher: XAS community port
+    official: https://xas.coooolfan.com/
+    help: https://xas.coooolfan.com/en-US/docs/
+    publisher_link: https://github.com/Coooolfan/XiaomiAlbumSyncer

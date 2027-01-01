@@ -1,6 +1,7 @@
 package com.coooolfan.xiaomialbumsyncer.pipeline.stages
 
 import com.coooolfan.xiaomialbumsyncer.icloud.verifyICloudChecksum
+import com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage
 import com.coooolfan.xiaomialbumsyncer.service.CloudMediaService
 import com.coooolfan.xiaomialbumsyncer.model.CrontabHistoryDetail
 import com.coooolfan.xiaomialbumsyncer.model.downloadCompleted
@@ -20,6 +21,7 @@ import kotlin.io.path.Path
 class VerificationStage(
     private val sql: KSqlClient,
     private val media: CloudMediaService,
+    private val storage: UgosStorage,
 ) {
 
     private val log = LoggerFactory.getLogger(VerificationStage::class.java)
@@ -33,6 +35,7 @@ class VerificationStage(
         if (media.isICloud(context.crontabHistory.crontab.accountId)) {
             log.info("开始校验 iCloud 资产 {} 的文件", context.asset.id)
             val path = Path(context.filePath)
+            storage.validateFile(path)
             if (!verifyICloudChecksum(path, context.asset.checksum)) {
                 val failure = IllegalStateException("资产 ${context.asset.id} 的 iCloud 文件校验失败，请重试下载")
                 // 两项清理分别尝试，避免重试时复用损坏文件。
@@ -46,6 +49,7 @@ class VerificationStage(
                     failure.addSuppressed(cleanupError)
                 }
                 try {
+                    storage.validateFile(path)
                     Files.deleteIfExists(path)
                 } catch (cleanupError: Exception) {
                     failure.addSuppressed(cleanupError)

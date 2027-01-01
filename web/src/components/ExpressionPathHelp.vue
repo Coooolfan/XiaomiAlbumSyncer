@@ -11,7 +11,8 @@
           >
         </template>
       </i18n-t>
-      <ul class="list-disc list-inside space-y-1.5 pl-1 text-[13px]">
+      <p v-if="isUgos">{{ t('ugos.pathHint') }}</p>
+      <ul v-else class="list-disc list-inside space-y-1.5 pl-1 text-[13px]">
         <i18n-t
           v-for="noteKey in ['fallbackNote', 'overrideNote']"
           :key="noteKey"
@@ -106,7 +107,7 @@
       </ul>
     </div>
 
-    <div class="space-y-2">
+    <div v-if="examples.length" class="space-y-2">
       <h3 class="font-medium text-slate-900 dark:text-slate-100">
         {{ t('help.expression.examplesTitle') }}
       </h3>
@@ -130,8 +131,9 @@ import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { usePlatformStore } from '@/stores/platform'
 
+const props = defineProps<{ ugosRoot?: string }>()
 const { t } = useI18n()
-const { isFnos } = storeToRefs(usePlatformStore())
+const { isFnos, isUgos } = storeToRefs(usePlatformStore())
 
 const basicTokens = [
   'album',
@@ -163,19 +165,29 @@ const epochTokens = [
 ] as const
 
 const examples = computed(() =>
-  isFnos.value
-    ? [
-        { key: 'albumMonth', code: '/vol1/1000/Photos/${album}/${download_YYYYMM}/${fileName}' },
-        {
-          key: 'typeDate',
-          code: '/vol1/1000/Photos/${assetType}/${taken_yyyy/MM}/${fileStem}.${fileExt}',
-        },
-        { key: 'audioKeepNameFnos', code: '/vol1/1000/Recordings/${fileName}' },
-      ]
-    : [
-        { key: 'albumMonth', code: '/data/${album}/${download_YYYYMM}/${fileName}' },
-        { key: 'typeDate', code: '/data/${assetType}/${taken_yyyy/MM}/${fileStem}.${fileExt}' },
-        { key: 'audioKeepName', code: 'Recordings/${fileName}' },
-      ],
+  isUgos.value
+    ? props.ugosRoot
+      ? [
+          { key: 'albumMonth', code: props.ugosRoot + '/${album}/${download_yyyyMM}/${fileName}' },
+          {
+            key: 'typeDate',
+            code: props.ugosRoot + '/${assetType}/${taken_yyyy/MM}/${fileStem}.${fileExt}',
+          },
+        ]
+      : []
+    : isFnos.value
+      ? [
+          { key: 'albumMonth', code: '/vol1/1000/Photos/${album}/${download_YYYYMM}/${fileName}' },
+          {
+            key: 'typeDate',
+            code: '/vol1/1000/Photos/${assetType}/${taken_yyyy/MM}/${fileStem}.${fileExt}',
+          },
+          { key: 'audioKeepNameFnos', code: '/vol1/1000/Recordings/${fileName}' },
+        ]
+      : [
+          { key: 'albumMonth', code: '/data/${album}/${download_YYYYMM}/${fileName}' },
+          { key: 'typeDate', code: '/data/${assetType}/${taken_yyyy/MM}/${fileStem}.${fileExt}' },
+          { key: 'audioKeepName', code: 'Recordings/${fileName}' },
+        ],
 )
 </script>

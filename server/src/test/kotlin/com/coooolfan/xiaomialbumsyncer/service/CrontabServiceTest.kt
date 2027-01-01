@@ -1,6 +1,8 @@
 package com.coooolfan.xiaomialbumsyncer.service
 
+import com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig
 import com.coooolfan.xiaomialbumsyncer.controller.CrontabController.Companion.CRONTAB_WITH_ALBUMS_FETCHER
+import com.coooolfan.xiaomialbumsyncer.exception.BadRequestException
 import com.coooolfan.xiaomialbumsyncer.model.Album
 import com.coooolfan.xiaomialbumsyncer.model.Asset
 import com.coooolfan.xiaomialbumsyncer.model.AssetType
@@ -12,7 +14,10 @@ import com.coooolfan.xiaomialbumsyncer.model.CrontabSyncMode
 import com.coooolfan.xiaomialbumsyncer.model.ProviderAccount
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabCreateInput
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabUpdateInput
+import com.coooolfan.xiaomialbumsyncer.platform.AppPlatform
+import com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage
 import com.coooolfan.xiaomialbumsyncer.utils.CrontabHistoryFailedDetailsCountResolver
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
@@ -28,10 +33,45 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 
 class CrontabServiceTest {
+
+    @Test
+    fun ugosRechecksGrantsBeforeSavingEnablingAndRunning(@TempDir directory: Path) {
+        val root = Files.createDirectory(directory.resolve("shared"))
+        val folder = Files.createSymbolicLink(root.resolve("photos"), Files.createDirectory(directory.resolve("media")))
+        val storage = UgosStorage(AppRuntimeConfig(AppPlatform.UGOS), ObjectMapper()).apply {
+            shared = root
+            socket = directory.resolve("missing.sock")
+        }
+        withTestService(directory, storage) { sql, service, refreshes ->
+            val accountId = insertAccount(sql, CloudProvider.XIAOMI, "10002")
+            fun create(path: Path) = service.createCrontab(
+                CrontabCreateInput(
+                    name = "photos", description = "", enabled = false, syncMode = CrontabSyncMode.FULL,
+                    config = baseConfig(false).copy(targetPath = path.toString()),
+                    accountId = accountId, albumIds = emptyList(),
+                ), CRONTAB_WITH_ALBUMS_FETCHER,
+            )
+            assertThrows(BadRequestException::class.java) { create(directory) }
+            val task = create(folder)
+            refreshes.clear()
+            val badConfig = task.config.copy(targetPath = "$folder/../other")
+            assertThrows(BadRequestException::class.java) {
+                service.updateCrontab(task.id, CrontabUpdateInput(config = badConfig), CRONTAB_WITH_ALBUMS_FETCHER)
+            }
+            Files.delete(folder)
+            assertThrows(BadRequestException::class.java) {
+                service.updateCrontab(task.id, CrontabUpdateInput(enabled = true), CRONTAB_WITH_ALBUMS_FETCHER)
+            }
+            assertThrows(BadRequestException::class.java) { service.executeCrontab(task.id) }
+            assertThrows(BadRequestException::class.java) { service.createCrontabHistory(task) }
+            assertTrue(refreshes.isEmpty())
+        }
+    }
 
     @Test
     fun partialUpdateValidatesAgainstExistingStateAndRefreshesSelectively(@TempDir directory: Path) {
@@ -268,6 +308,7 @@ class CrontabServiceTest {
 
     private fun withTestService(
         directory: Path,
+        storage: UgosStorage = UgosStorage(AppRuntimeConfig(AppPlatform.STANDALONE), ObjectMapper()),
         block: (sql: KSqlClient, service: CrontabService, refreshes: MutableList<Pair<Boolean, Boolean>>) -> Unit,
     ) {
         HikariDataSource(HikariConfig().apply {
@@ -282,7 +323,7 @@ class CrontabServiceTest {
                 setDatabaseNamingStrategy(DefaultDatabaseNamingStrategy.LOWER_CASE)
             }
             val refreshes = mutableListOf<Pair<Boolean, Boolean>>()
-            val service = CrontabService(sql).apply {
+            val service = CrontabService(sql, storage).apply {
                 onRefreshSchedulers = { reloadJobs, reconcilePush ->
                     refreshes += reloadJobs to reconcilePush
                 }
