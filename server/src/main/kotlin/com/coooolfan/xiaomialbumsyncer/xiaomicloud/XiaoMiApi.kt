@@ -217,28 +217,19 @@ class XiaoMiApi(private val tokenManager: TokenManager) {
         val code = fetchOssUrlJson.at("/code").asInt()
         if (code != 0) {
             val retriable = fetchOssUrlJson.at("/retriable").asBoolean()
-            val reason = fetchOssUrlJson.at("/description").asText()
-                .ifBlank { fetchOssUrlJson.at("/reason").asText() }
             if (retriable) {
                 // 瞬时错误，抛异常交给流水线在下一个周期重试
-                throw IllegalStateException("小米返回错误码 $code ($reason), retriable=true")
+                throw IllegalStateException("小米返回错误码 $code, retriable=true")
             }
             // 文件已被删除或不可下载（如相册 code=50050、录音 code=50202，retriable=false），
             // 跳过并标记为完成，避免后续周期反复请求
-            log.warn(
-                "文件: {} id: {} 不可下载: code={} retriable=false ({}), 跳过下载",
-                asset.fileName,
-                asset.id,
-                code,
-                reason
-            )
+            log.warn("资产 {} 不可下载，code={} retriable=false，跳过下载", asset.id, code)
             return false
         }
 
         val ossUrl = fetchOssUrlJson.at("/data/url").asText()
         if (!ossUrl.startsWith("http")) {
-            // code=0 却缺少合法下载地址属于反常响应，记录原始响应体后抛异常等待重试
-            log.warn("文件: {} id: {} 的 storage 响应缺少合法 data.url: {}", asset.fileName, asset.id, fetchOssUrlJson)
+            // 不记录可能包含签名地址的原始响应体。
             throw IllegalStateException("storage 响应缺少合法的 data.url")
         }
 
@@ -257,7 +248,7 @@ class XiaoMiApi(private val tokenManager: TokenManager) {
             .build()
         val downloadReq = Request.Builder().url(downloadUrl).ua().post(formBody).build()
         client().executeWithRetry(downloadReq).use { downloadResp ->
-            throwIfNotSuccess(downloadResp.code)
+            check(downloadResp.isSuccessful) { "Request failed with HTTP code ${downloadResp.code}" }
             // 4. 保存文件
             downloadResp.body.saveToFile(targetPath)
         }

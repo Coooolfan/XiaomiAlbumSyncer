@@ -2,6 +2,8 @@ package com.coooolfan.xiaomialbumsyncer.pipeline.stages
 
 import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.service.CloudMediaService
+import com.coooolfan.xiaomialbumsyncer.utils.DownloadProgress
+import kotlinx.coroutines.runBlocking
 import org.babyfish.jimmer.sql.kt.KSqlClient
 import org.babyfish.jimmer.sql.kt.ast.expression.eq
 import org.noear.solon.annotation.Managed
@@ -24,7 +26,13 @@ class DownloadStage(
 
     private val log = LoggerFactory.getLogger(DownloadStage::class.java)
 
-    fun process(context: CrontabHistoryDetail): CrontabHistoryDetail {
+    fun process(context: CrontabHistoryDetail): CrontabHistoryDetail = runBlocking { process(context, null) }
+
+    internal suspend fun process(
+        context: CrontabHistoryDetail,
+        progress: DownloadProgress?,
+        beforeTransfer: () -> Unit = {},
+    ): CrontabHistoryDetail {
         if (context.downloadCompleted) {
             log.info("资产 {} 的下载已完成或者被标记为无需处理，跳过下载阶段", context.asset.id)
             return context
@@ -44,20 +52,20 @@ class DownloadStage(
             true
         } else {
             log.info("开始下载资产 {}", context.asset.id)
+            fun download() = api.download(context.crontabHistory.crontab.accountId, context.asset, tempPath)
             val ok = try {
-                api.download(
-                    context.crontabHistory.crontab.accountId,
-                    context.asset,
-                    tempPath
-                )
+                progress?.transfer {
+                    beforeTransfer()
+                    download()
+                } ?: download()
             } catch (e: Exception) {
                 cleanupTempFile(tempPath)
                 throw e
             }
             if (ok) {
                 moveCompletedDownload(tempPath, targetPath)
+                log.info("下载资产 {} 完成", context.asset.id)
             }
-            log.info("下载资产 {} 完成", context.asset.id)
             ok
         }
 

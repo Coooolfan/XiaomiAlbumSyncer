@@ -6,6 +6,7 @@ import com.coooolfan.xiaomialbumsyncer.icloud.ICloudPhotos
 import com.coooolfan.xiaomialbumsyncer.model.*
 import com.coooolfan.xiaomialbumsyncer.service.CloudMediaService
 import com.coooolfan.xiaomialbumsyncer.service.NotifyService
+import com.coooolfan.xiaomialbumsyncer.utils.DownloadProgress
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.TokenManager
 import com.coooolfan.xiaomialbumsyncer.xiaomicloud.XiaoMiApi
 import com.zaxxer.hikari.HikariConfig
@@ -116,6 +117,38 @@ class VerificationStageTest {
         }
     }
 
+    @Test fun skippedFileAddsNoBytesAndMissingFileTimeTargetRemainsFailed() {
+        withDetail(CloudProvider.XIAOMI, "unused") { sql, _, detail ->
+            val progress = DownloadProgress()
+            val task = detail.crontabHistory.crontab
+            val pending = CrontabHistoryDetail(detail) {
+                downloadCompleted = false
+                fsTimeUpdated = false
+                crontabHistory = CrontabHistory(detail.crontabHistory) {
+                    crontab = Crontab(task) { config = task.config.copy(rewriteFileSystemTime = true) }
+                }
+            }
+            sql.saveCommand(CrontabHistoryDetail {
+                id = detail.id
+                downloadCompleted = false
+                fsTimeUpdated = false
+            }, SaveMode.UPDATE_ONLY).execute()
+            val skipped = kotlinx.coroutines.runBlocking { DownloadStage(createMedia(sql), sql).process(pending, progress) }
+            assertTrue(skipped.downloadCompleted)
+            assertEquals(DownloadProgress.Snapshot(0, 0, 0), progress.snapshot())
+            Files.delete(Path.of(skipped.filePath))
+            assertThrows(java.nio.file.NoSuchFileException::class.java) { FileTimeStage(sql).process(skipped) }
+            val stored = sql.findById(CrontabHistoryDetail::class, detail.id)!!
+            assertTrue(stored.downloadCompleted)
+            assertFalse(stored.fsTimeUpdated)
+        }
+    }
+
+    private fun createMedia(sql: KSqlClient): CloudMediaService {
+        val notify = NotifyService(sql)
+        return CloudMediaService(sql, XiaoMiApi(TokenManager(sql, notify)), ICloudPhotos(ICloudAccountService(sql, notify, ICloudApiProperties())))
+    }
+
     private fun withDetail(
         provider: CloudProvider,
         checksum: String,
@@ -131,8 +164,7 @@ class VerificationStageTest {
                 setConnectionManager(ConnectionManager.simpleConnectionManager(source))
                 setDatabaseNamingStrategy(DefaultDatabaseNamingStrategy.LOWER_CASE)
             }
-            val notify = NotifyService(sql)
-            val media = CloudMediaService(sql, XiaoMiApi(TokenManager(sql, notify)), ICloudPhotos(ICloudAccountService(sql, notify, ICloudApiProperties())))
+            val media = createMedia(sql)
             val account = sql.saveCommand(ProviderAccount {
                 this.provider = provider
                 nickname = "test"

@@ -44,4 +44,7 @@ data class CrontabConfig(
     val notify: Boolean = true,
 
     val subscribeCloudEvents: Boolean = false,
+
+    // 历史配置没有此字段，保留原有手动并发数。
+    val adaptiveDownloads: Boolean = false,
 )

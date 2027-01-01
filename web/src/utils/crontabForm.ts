@@ -50,6 +50,7 @@ export function buildSubmitConfig(form: LocalCronForm): CrontabConfig {
 export function createDefaultCronConfig(
   defaultTz: string,
   defaultTargetPath: string = DEFAULT_DOWNLOAD_PATH,
+  isUgos = false,
 ): CrontabConfig {
   return {
     expression: '0 0 23 * * ?',
@@ -63,8 +64,9 @@ export function createDefaultCronConfig(
     skipExistingFile: true,
     rewriteFileSystemTime: true,
     checkSha1: false,
-    fetchFromDbSize: 2,
+    fetchFromDbSize: isUgos ? 20 : 2,
     downloaders: 8,
+    adaptiveDownloads: isUgos,
     verifiers: 2,
     exifProcessors: 2,
     fileTimeWorkers: 2,
@@ -77,6 +79,7 @@ export function createEmptyCronForm(
   defaultTz: string,
   accountId: number,
   defaultTargetPath: string = DEFAULT_DOWNLOAD_PATH,
+  isUgos = false,
 ): LocalCronForm {
   return {
     name: i18n.global.t('cronform.field.defaultName'),
@@ -84,7 +87,7 @@ export function createEmptyCronForm(
     enabled: true,
     syncMode: 'CURSOR' satisfies CrontabSyncMode,
     accountId,
-    config: createDefaultCronConfig(defaultTz, defaultTargetPath),
+    config: createDefaultCronConfig(defaultTz, defaultTargetPath, isUgos),
     albumIds: [],
   }
 }
@@ -110,6 +113,7 @@ export function mapCrontabToForm(item: Crontab, fallbackTz: string): LocalCronFo
       checkSha1: item.config.checkSha1 ?? false,
       fetchFromDbSize: item.config.fetchFromDbSize ?? 2,
       downloaders: item.config.downloaders ?? 8,
+      adaptiveDownloads: item.config.adaptiveDownloads ?? false,
       verifiers: item.config.verifiers ?? 2,
       exifProcessors: item.config.exifProcessors ?? 2,
       fileTimeWorkers: item.config.fileTimeWorkers ?? 2,

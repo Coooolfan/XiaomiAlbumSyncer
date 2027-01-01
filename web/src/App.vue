@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { watch } from 'vue'
+import Button from 'primevue/button'
 import { RouterView } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import Toast from 'primevue/toast'
@@ -13,12 +14,24 @@ import { usePreferencesStore } from '@/stores/preferences'
 import { syncDocumentTitle } from '@/router'
 import { initFnosBridge } from '@/utils/fnosBridge'
 
+function reload() {
+  window.location.reload()
+}
+
 const { isDark } = useTheme()
 useLocale()
 
 const platformStore = usePlatformStore()
 const preferencesStore = usePreferencesStore()
-const { isFnos } = storeToRefs(platformStore)
+const { isFnos, isUgos } = storeToRefs(platformStore)
+
+watch(
+  isUgos,
+  (ugos) => {
+    document.documentElement.classList.toggle('ugos', ugos)
+  },
+  { immediate: true },
+)
 
 watch(
   isFnos,
@@ -76,7 +89,28 @@ watch(
   <Toast position="bottom-right" />
   <ConfirmDialog />
   <div class="min-h-screen text-slate-800 dark:text-slate-100">
-    <RouterView />
+    <main
+      v-if="platformStore.ugosBlocked"
+      class="flex min-h-screen items-center justify-center p-6"
+    >
+      <div
+        class="max-w-md rounded-lg border border-slate-200/80 bg-white/70 p-6 text-center dark:border-slate-800/80 dark:bg-slate-900/60"
+      >
+        <h1 class="text-xl font-semibold">{{ $t('meta.appName') }}</h1>
+        <p class="mt-3 text-sm" role="status">
+          {{ platformStore.ugosError || $t('common.status.loading') }}
+        </p>
+        <Button
+          v-if="platformStore.ugosError"
+          class="mt-4"
+          icon="pi pi-refresh"
+          :label="$t('common.action.refresh')"
+          size="small"
+          @click="reload"
+        />
+      </div>
+    </main>
+    <RouterView v-else />
   </div>
 </template>
 

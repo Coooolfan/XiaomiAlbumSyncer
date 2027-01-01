@@ -341,7 +341,8 @@
   "name":"com.coooolfan.xiaomialbumsyncer.controller.CrontabController$Companion"
 },
 {
-  "name":"com.coooolfan.xiaomialbumsyncer.controller.CrontabCurrentStats"
+  "name":"com.coooolfan.xiaomialbumsyncer.controller.CrontabCurrentStats",
+  "allPublicMethods":true
 },
 {
   "name":"com.coooolfan.xiaomialbumsyncer.controller.IsInitResponse",
@@ -1180,7 +1181,7 @@
   "queryAllDeclaredMethods":true,
   "queryAllPublicMethods":true,
   "queryAllDeclaredConstructors":true,
-  "methods":[{"name":"<init>","parameterTypes":[] }, {"name":"getLog","parameterTypes":[] }, {"name":"setLog","parameterTypes":["org.slf4j.Logger"] }]
+  "methods":[{"name":"<init>","parameterTypes":["com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage"] }, {"name":"getLog","parameterTypes":[] }, {"name":"setLog","parameterTypes":["org.slf4j.Logger"] }]
 },
 {
   "name":"com.coooolfan.xiaomialbumsyncer.utils.TaskActuators",

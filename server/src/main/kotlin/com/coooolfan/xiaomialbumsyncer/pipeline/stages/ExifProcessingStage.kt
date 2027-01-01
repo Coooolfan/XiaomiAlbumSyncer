@@ -30,10 +30,8 @@ class ExifProcessingStage(
         }
 
         if (context.crontabHistory.crontab.config.rewriteExifTime) {
-            val rewriteExifTimeZone = context.crontabHistory.crontab.config.rewriteExifTimeZone
-            if (rewriteExifTimeZone == null) {
-                log.warn("未指定有效的时区，填充 EXIF 时间操作将被跳过。时区字符串：$rewriteExifTimeZone")
-                return context
+            val rewriteExifTimeZone = requireNotNull(context.crontabHistory.crontab.config.rewriteExifTimeZone) {
+                "未指定 EXIF 时间的时区"
             }
 
             val config = ExifRewriteConfig(
@@ -42,15 +40,7 @@ class ExifProcessingStage(
             )
 
             log.info("开始处理资产 {} 的 EXIF 时间", context.asset.id)
-            try {
-                rewriteExifTime(context.asset, Path(context.filePath), config)
-            } catch (e: RuntimeException) {
-                if (e.message?.lowercase()?.contains("not a valid") ?: false) {
-                    log.warn("资产 {} 的 EXIF 处理失败, 此文件的 EXIF 标签未被更改。", context.asset.id, e)
-                } else {
-                    throw e
-                }
-            }
+            rewriteExifTime(context.asset, Path(context.filePath), config)
             log.info("资产 {} 的 EXIF 时间处理完成", context.asset.id)
 
         }

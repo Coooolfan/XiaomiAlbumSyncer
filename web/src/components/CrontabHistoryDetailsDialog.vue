@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
@@ -8,48 +8,105 @@ import DataTable from 'primevue/datatable'
 import Dialog from 'primevue/dialog'
 import Paginator from 'primevue/paginator'
 import Tag from 'primevue/tag'
-import type { CrontabDto, CrontabHistoryDetailDto } from '@/__generated/model/dto'
+import type { CrontabHistoryDetailDto } from '@/__generated/model/dto'
+import type { CrontabHistoryGroup } from '@/__generated/model/static'
+import { api } from '@/ApiInstance'
+import { formatErrorMessage } from '@/utils/error'
 import { usePlatformStore } from '@/stores/platform'
 import { extractParentDirectory, openFnosFileManager } from '@/utils/fnosBridge'
 import { resolveHistoryRunStatus } from '@/utils/historyStatus'
 
-type CrontabHistory = CrontabDto['CrontabController/DEFAULT_CRONTAB']['histories'][number]
 type CrontabHistoryDetail =
   CrontabHistoryDetailDto['CrontabController/CRONTAB_HISTORY_DETAIL_FETCHER']
 
-const props = withDefaults(
-  defineProps<{
-    visible: boolean
-    history: CrontabHistory | null
-    running?: boolean
-    rows: ReadonlyArray<CrontabHistoryDetail>
-    pageIndex: number
-    pageSize: number
-    totalRowCount: number
-    loading?: boolean
-    error?: string | null
-  }>(),
-  {
-    running: false,
-    loading: false,
-    error: null,
-  },
-)
+const props = defineProps<{
+  history: CrontabHistoryGroup
+  historyError: boolean
+}>()
 
 const emit = defineEmits<{
-  (e: 'update:visible', value: boolean): void
-  (e: 'page', payload: { pageIndex: number; pageSize: number }): void
+  (e: 'close'): void
   (e: 'refresh'): void
 }>()
 
-const visibleProxy = computed({
-  get: () => props.visible,
-  set: (value: boolean) => emit('update:visible', value),
+const { t, locale } = useI18n()
+const history = shallowRef(props.history)
+const rows = shallowRef<ReadonlyArray<CrontabHistoryDetail>>([])
+const pageIndex = ref(0)
+const pageSize = ref(10)
+const totalRowCount = ref(props.history.detailsCount)
+const loading = ref(false)
+const detailError = ref<string | null>(null)
+const error = computed(
+  () => detailError.value || (props.historyError ? t('schedule.row.historyLoadFailed') : null),
+)
+let requestSeq = 0
+
+async function loadHistoryDetails() {
+  const seq = ++requestSeq
+  const snapshot = props.history
+  loading.value = true
+  try {
+    const page = await api.crontabController.listCrontabHistoryDetails({
+      id: snapshot.historyId,
+      pageIndex: pageIndex.value,
+      pageSize: pageSize.value,
+    })
+    if (seq !== requestSeq) return
+    const lastPage = Math.max(0, Math.ceil(page.totalRowCount / pageSize.value) - 1)
+    if (pageIndex.value > lastPage) {
+      pageIndex.value = lastPage
+      return
+    }
+    // 同时提交本次执行的头部和当前页，避免把收尾前的明细当成最终结果。
+    history.value = snapshot
+    rows.value = page.rows
+    totalRowCount.value = page.totalRowCount
+    detailError.value = null
+  } catch (err) {
+    if (seq !== requestSeq) return
+    history.value = snapshot
+    rows.value = []
+    totalRowCount.value = snapshot.detailsCount
+    detailError.value = formatErrorMessage(err, t('schedule.details.loadError'))
+  } finally {
+    if (seq === requestSeq) loading.value = false
+  }
+}
+
+watch(
+  [() => props.history, pageIndex, pageSize],
+  ([next, index, size], [prev, oldIndex, oldSize]) => {
+    if (index !== oldIndex || size !== oldSize) {
+      rows.value = []
+      detailError.value = null
+    } else if (loading.value && next.endTime === prev?.endTime && next.running === prev?.running) {
+      return
+    } else if (
+      prev?.endTime &&
+      next.endTime === prev.endTime &&
+      next.detailsCount === prev.detailsCount &&
+      next.failedDetailsCount === prev.failedDetailsCount
+    ) {
+      return
+    }
+    void loadHistoryDetails()
+  },
+  { immediate: true },
+)
+
+onUnmounted(() => {
+  requestSeq++
 })
+
+function refresh() {
+  if (props.history.endTime) void loadHistoryDetails()
+  if (!props.history.endTime || props.historyError) emit('refresh')
+}
 
 const maximized = ref(false)
 
-const first = computed(() => props.pageIndex * props.pageSize)
+const first = computed(() => pageIndex.value * pageSize.value)
 const dialogStyle = computed(() =>
   maximized.value
     ? {
@@ -68,7 +125,6 @@ const dialogPt = computed(() => ({
   },
 }))
 
-const { t, locale } = useI18n()
 const { isFnos } = storeToRefs(usePlatformStore())
 
 function openParentInFileManager(filePath: string) {
@@ -76,17 +132,7 @@ function openParentInFileManager(filePath: string) {
   void openFnosFileManager(parentDir)
 }
 
-const historyStatus = computed(() => {
-  const history = props.history
-  if (!history) return { severity: 'secondary' as const, label: t('schedule.status.unknown') }
-  const status = resolveHistoryRunStatus({
-    endTime: history.endTime,
-    running: props.running,
-    detailsCount: history.detailsCount,
-    failedDetailsCount: history.failedDetailsCount,
-  })
-  return { severity: status.severity, label: t(status.labelKey) }
-})
+const historyStatus = computed(() => resolveHistoryRunStatus(history.value))
 
 function formatTime(value?: string) {
   if (!value) return '-'
@@ -97,15 +143,6 @@ function formatTime(value?: string) {
   } catch {
     return value
   }
-}
-
-function formatRange(history: CrontabHistory | null) {
-  if (!history) return '-'
-  return `${formatTime(history.startTime)} → ${formatTime(history.endTime)}`
-}
-
-function resolveErrorMessage(error: string | null | undefined) {
-  return error?.trim() || t('schedule.details.loadFailed')
 }
 
 function resolveAssetId(detail: CrontabHistoryDetail) {
@@ -121,7 +158,14 @@ function resolveAlbumId(detail: CrontabHistoryDetail) {
 }
 
 function resolveMessage(detail: CrontabHistoryDetail) {
-  return detail.message?.trim() || '—'
+  const reason = detail.message?.trim()
+  if (!history.value.endTime || !history.value.failedDetailsCount) return reason
+  let issue: string | undefined
+  if (!detail.downloadCompleted) issue = t('schedule.details.downloadFailed')
+  else if (!detail.sha1Verified || !detail.exifFilled || !detail.fsTimeUpdated) {
+    issue = t('schedule.details.processingFailed')
+  }
+  return [issue, reason].filter(Boolean).join(' · ')
 }
 
 function resolveStepStatus(value?: boolean) {
@@ -146,10 +190,8 @@ function resolveStepBadges(item: CrontabHistoryDetail) {
 }
 
 function handlePage(event: { page?: number; rows?: number }) {
-  emit('page', {
-    pageIndex: event.page ?? 0,
-    pageSize: event.rows ?? props.pageSize,
-  })
+  pageIndex.value = event.page ?? 0
+  pageSize.value = event.rows ?? pageSize.value
 }
 
 const stepTagClass = '!whitespace-nowrap !text-[13px]'
@@ -157,7 +199,8 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
 
 <template>
   <Dialog
-    v-model:visible="visibleProxy"
+    :visible="true"
+    @update:visible="!$event && emit('close')"
     modal
     maximizable
     :class="maximized ? '' : 'w-full sm:w-[95vw] sm:max-w-6xl'"
@@ -175,27 +218,26 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
           <div class="space-y-2 min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="text-sm font-medium text-slate-700 dark:text-slate-200">
-                {{ formatRange(history) }}
+                {{ formatTime(history.startTime) }} → {{ formatTime(history.endTime) }}
               </span>
-              <Tag :severity="historyStatus.severity" :value="historyStatus.label" />
+              <Tag :severity="historyStatus.severity" :value="t(historyStatus.labelKey)" />
             </div>
             <div
               class="text-[13px] text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-4 gap-y-1"
             >
-              <span>{{ t('schedule.details.historyId', { id: history?.id ?? '-' }) }}</span>
+              <span>{{ t('schedule.details.historyId', { id: history.historyId }) }}</span>
               <span>{{ t('schedule.details.totalCount', { n: totalRowCount }) }}</span>
               <span>{{ t('schedule.details.pageSize', { n: pageSize }) }}</span>
             </div>
           </div>
 
           <Button
-            v-if="historyStatus.severity === 'info'"
             :label="t('schedule.details.manualRefresh')"
             icon="pi pi-refresh"
             size="small"
             severity="secondary"
             :loading="loading"
-            @click="emit('refresh')"
+            @click="refresh"
           />
         </div>
 
@@ -203,11 +245,11 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
           v-if="error"
           class="rounded-md bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 text-sm px-3 py-2 ring-1 ring-red-200 dark:ring-red-900/60"
         >
-          {{ resolveErrorMessage(error) }}
+          {{ error }}
         </div>
       </div>
 
-      <div class="min-h-0 flex-1 md:overflow-hidden">
+      <div class="min-h-0 flex-1 overflow-y-auto md:overflow-hidden">
         <!-- Mobile card list -->
         <div class="flex flex-col gap-3 md:hidden">
           <div
@@ -268,10 +310,10 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
             </div>
 
             <div
-              v-if="item.message?.trim()"
-              class="text-xs text-slate-600 dark:text-slate-300 break-words"
+              v-if="resolveMessage(item)"
+              class="text-xs text-slate-600 dark:text-slate-300 break-all whitespace-pre-wrap"
             >
-              {{ item.message.trim() }}
+              {{ resolveMessage(item) }}
             </div>
           </div>
 
@@ -288,7 +330,7 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
         <!-- Desktop DataTable -->
         <DataTable
           :value="rows"
-          :loading="loading"
+          :loading="loading && !rows.length"
           :rows="pageSize"
           :first="first"
           :total-records="totalRowCount"
@@ -375,8 +417,8 @@ const stepTagClass = '!whitespace-nowrap !text-[13px]'
 
           <Column :header="t('schedule.details.colMessage')" style="min-width: 16rem">
             <template #body="{ data }">
-              <div class="text-sm text-slate-700 dark:text-slate-200 break-words">
-                {{ resolveMessage(data) }}
+              <div class="text-sm text-slate-700 dark:text-slate-200 break-all whitespace-pre-wrap">
+                {{ resolveMessage(data) || '—' }}
               </div>
             </template>
           </Column>

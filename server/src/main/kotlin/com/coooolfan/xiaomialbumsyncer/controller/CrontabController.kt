@@ -8,6 +8,7 @@ import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabCreateInput
 import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabUpdateInput
 import com.coooolfan.xiaomialbumsyncer.model.startTime
 import com.coooolfan.xiaomialbumsyncer.service.CrontabService
+import com.coooolfan.xiaomialbumsyncer.service.currentJvmMode
 import org.babyfish.jimmer.Page
 import org.babyfish.jimmer.client.FetchBy
 import org.babyfish.jimmer.client.meta.Api
@@ -284,24 +285,15 @@ class CrontabController(private val service: CrontabService) {
 }
 
 /**
- * 定时任务当前统计信息数据类
- *
- * @property ts 统计时间戳
- * @property assetCount 资源总数
- * @property downloadCompletedCount 下载完成数
- * @property sha1VerifiedCount SHA1验证完成数
- * @property exifFilledCount EXIF填充完成数
- * @property fsTimeUpdatedCount 文件系统时间更新完成数
- */
-/**
  * 折叠后的定时任务执行历史分组
  *
  * @property historyId 组内最新一次执行的历史 ID
  * @property startTime 组内最早的开始时间
- * @property endTime 组内最晚的结束时间（进行中为 null）
+ * @property endTime 组内最晚的结束时间（执行中和中断时均为 null）
  * @property runCount 折叠的执行次数，1 表示未折叠的单条记录
  * @property detailsCount 组内资产明细总数
  * @property failedDetailsCount 组内未完全处理成功的资产明细数
+ * @property running 该历史是否仍在当前进程中执行
  */
 data class CrontabHistoryGroup(
     val historyId: Long,
@@ -310,13 +302,36 @@ data class CrontabHistoryGroup(
     val runCount: Long,
     val detailsCount: Long,
     val failedDetailsCount: Long = 0,
+    val running: Boolean = false,
 )
 
+/**
+ * 定时任务当前统计信息
+ *
+ * @property ts 统计时间戳
+ * @property assetCount 资源总数
+ * @property downloadCompletedCount 下载完成数
+ * @property sha1VerifiedCount SHA1验证完成数
+ * @property exifFilledCount EXIF填充完成数
+ * @property fsTimeUpdatedCount 文件系统时间更新完成数
+ * @property downloadedBytes 本轮已写入文件的 HTTP 响应字节数，含下载中的文件
+ * @property bytesPerSecond 最近 5 秒的平均写入速率（字节/秒）
+ * @property activeDownloads 当前并发下载数
+ * @property historyId 本轮历史 ID，未执行时为空
+ * @property jvmMode 当前 JVM 模式（mixed、c1 或 interpreted）
+ */
 data class CrontabCurrentStats(
     val ts: Instant? = null,
     val assetCount: Long? = null,
     val downloadCompletedCount: Long? = null,
     val sha1VerifiedCount: Long? = null,
     val exifFilledCount: Long? = null,
-    val fsTimeUpdatedCount: Long? = null
+    val fsTimeUpdatedCount: Long? = null,
+    val downloadedBytes: Long = 0,
+    val bytesPerSecond: Long = 0,
+    val activeDownloads: Int = 0,
+    val downloadLimit: Int = 0,
+    val adaptiveDownloads: Boolean = false,
+    val historyId: Long? = null,
+    val jvmMode: String = currentJvmMode(),
 )

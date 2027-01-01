@@ -123,6 +123,14 @@ html.dark {
     padding: 0 !important;
   }
 
+  :where(html.ugos) .p-dialog:not(.p-confirmdialog):not(.p-dialog-maximized) {
+    max-height: 85vh !important;
+  }
+
+  html.ugos .p-dialog:not(.p-confirmdialog):not(.p-dialog-maximized) > .p-dialog-content {
+    overscroll-behavior-y: contain;
+  }
+
   .p-dialog:not(.p-confirmdialog):not(.p-dialog-maximized) {
     position: relative;
     display: flex !important;

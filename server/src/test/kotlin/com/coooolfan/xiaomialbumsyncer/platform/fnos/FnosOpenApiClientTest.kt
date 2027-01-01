@@ -14,7 +14,6 @@ import java.nio.ByteBuffer
 import java.nio.channels.ServerSocketChannel
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
-import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -83,7 +82,7 @@ class FnosOpenApiClientTest {
             ).toByteArray(StandardCharsets.UTF_8)
 
         val responses = ArrayDeque(listOf(rawChunked, rawError))
-        val tempDir = Files.createTempDirectory(Path.of("/tmp"), "xas-fnos-chunk-")
+        val tempDir = Files.createTempDirectory("xas-fnos-chunk-")
         val socketPath = tempDir.resolve("api.sock")
         val server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)
         server.bind(UnixDomainSocketAddress.of(socketPath))
@@ -127,7 +126,7 @@ class FnosOpenApiClientTest {
 
     @Test
     fun callsRealUnixSocketWithDynamicTokenAndParsesResponse() {
-        val tempDir = Files.createTempDirectory(Path.of("/tmp"), "xas-fnos-")
+        val tempDir = Files.createTempDirectory("xas-fnos-")
         val socketPath = tempDir.resolve("api.sock")
         val receivedRequest = CompletableFuture<String>()
 

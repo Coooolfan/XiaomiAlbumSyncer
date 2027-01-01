@@ -8,8 +8,6 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.*
-import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 
 fun rewriteExifTime(asset: Asset, path: Path, config: ExifRewriteConfig) {
 
@@ -58,42 +56,10 @@ fun rewriteVideoExifTime(asset: Asset, path: Path, config: ExifRewriteConfig) {
     runExifTool(config.exifToolPath, rewriteArgs)
 }
 
-fun runExifTool(binPath: Path, args: List<String>, failedConditionIsSuccess: Boolean = false): String {
-    val command = listOf(binPath.toString()) + args
+private val exifToolRunner by lazy { ExifToolRunner() }
 
-    val process = ProcessBuilder(command)
-        .redirectErrorStream(true)
-        .start()
-
-    val output = StringBuilder()
-    val readerThread = thread(name = "exiftool-output-reader", isDaemon = true) {
-        process.inputStream.bufferedReader().useLines { lines ->
-            lines.forEach { line ->
-                output.appendLine(line)
-            }
-        }
-    }
-
-    val finished = process.waitFor(120, TimeUnit.SECONDS)
-    if (!finished) {
-        process.destroyForcibly()
-        readerThread.join(5000)
-        throw RuntimeException("ExifTool timeout")
-    }
-
-    readerThread.join(5000)
-
-    val exitCode = process.exitValue()
-    val outputText = output.toString().trim()
-    val skippedByCondition = failedConditionIsSuccess &&
-            exitCode == EXIF_TOOL_FAILED_CONDITION_EXIT_CODE &&
-            EXIF_TOOL_FAILED_CONDITION_REGEX.containsMatchIn(outputText)
-    if (exitCode != 0 && !skippedByCondition) {
-        throw RuntimeException("ExifTool failed (exit code: $exitCode): $outputText")
-    }
-
-    return outputText
-}
+fun runExifTool(binPath: Path, args: List<String>, failedConditionIsSuccess: Boolean = false): String =
+    exifToolRunner.run(binPath, args, failedConditionIsSuccess)
 
 fun Instant.formatExif(zone: ZoneOffset = ZoneOffset.UTC): String {
     return this.atZone(zone).format(DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss"))
@@ -110,10 +76,6 @@ const val IMAGE_TIMEZONE_TAG: String = "EXIF:OffsetTimeOriginal"
 
 const val IMAGE_TIME_MISSING_CONDITION: String =
     "not defined \$DateTimeOriginal or \$DateTimeOriginal =~ /^0000:00:00 00:00:00/"
-
-private const val EXIF_TOOL_FAILED_CONDITION_EXIT_CODE = 2
-
-private val EXIF_TOOL_FAILED_CONDITION_REGEX = Regex("""\b\d+ files? failed condition\b""")
 
 val VIDEO_DATA_TAG = listOf(
     "QuickTime:MediaCreateDate",

@@ -15,6 +15,7 @@ import com.coooolfan.xiaomialbumsyncer.model.dto.CrontabUpdateInput
 import com.coooolfan.xiaomialbumsyncer.utils.CrontabHistoryFailedDetailsCountResolver
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import kotlinx.coroutines.runBlocking
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.babyfish.jimmer.sql.dialect.SQLiteDialect
 import org.babyfish.jimmer.sql.kt.KSqlClient
@@ -24,6 +25,7 @@ import org.babyfish.jimmer.sql.runtime.DefaultDatabaseNamingStrategy
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -244,6 +246,202 @@ class CrontabServiceTest {
             assertEquals(1L, resolved[partialHistory])
             assertEquals(2L, resolved[failedHistory])
             assertEquals(0L, resolved[interruptedHistory])
+
+            // 下载流水线持有完整历史和只加载名称的相册，插入明细不能级联保存这些关联。
+            runBlocking {
+                service.withRunningHistory(crontab) { history, _ ->
+                    service.finishCrontabHistoryFetchedAllAssets(history)
+                    val items = listOf(asset2, asset1).mapIndexed { i, source ->
+                        CrontabHistoryDetail {
+                            crontabHistory = history
+                            asset = Asset(source) {
+                                this.album = Album { id = album.id; name = "loaded-name" }
+                            }
+                            downloadTime = Instant.EPOCH
+                            filePath = "/tmp/${source.id}.jpg"
+                            downloadCompleted = i == 0
+                            sha1Verified = true
+                            exifFilled = false
+                            fsTimeUpdated = true
+                        }
+                    }
+                    val saved = service.insertCrontabHistoryDetails(items)
+                    assertEquals(2, saved.map { it.id }.toSet().size)
+                    saved.zip(items).forEach { (row, item) ->
+                        val actual = sql.findOneById(CrontabHistoryDetail::class, row.id)
+                        assertEquals(item.filePath, actual.filePath)
+                        assertEquals(item.asset.id, row.asset.id)
+                        assertEquals("loaded-name", row.asset.album.name)
+                        assertEquals(accountId, row.crontabHistory.crontab.accountId)
+                    }
+                    assertEquals("Camera", sql.findOneById(Album::class, album.id).name)
+                    val stats = service.getCrontabCurrentStats(crontab.id)
+                    assertEquals(listOf(2L, 1L, 1L, 0L, 0L), listOf(stats.assetCount, stats.downloadCompletedCount,
+                        stats.sha1VerifiedCount, stats.exifFilledCount, stats.fsTimeUpdatedCount))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun manualPatchUsesVerifiedDownloadsAcrossOnlyTheSelectedTasksHistories(@TempDir directory: Path) {
+        withTestService(directory) { sql, service, _ ->
+            val accountId = insertAccount(sql, CloudProvider.XIAOMI, "10011")
+            val album = sql.saveCommand(Album {
+                this.accountId = accountId
+                remoteKey = "1"
+                name = "Camera"
+                shadow = false
+                assetCount = 2
+                lastUpdateTime = Instant.EPOCH
+            }, SaveMode.INSERT_ONLY).execute().modifiedEntity
+            fun asset(key: String) = sql.saveCommand(Asset {
+                remoteKey = key
+                albumId = album.id
+                fileName = "$key.jpg"
+                type = AssetType.IMAGE
+                dateTaken = Instant.EPOCH
+                checksum = key
+                mimeType = "image/jpeg"
+                title = key
+                size = 10
+            }, SaveMode.INSERT_ONLY).execute().modifiedEntity.id
+            fun task(name: String) = service.createCrontab(
+                CrontabCreateInput(
+                    name = name, description = "", enabled = true, syncMode = CrontabSyncMode.FULL,
+                    config = baseConfig(false), accountId = accountId, albumIds = listOf(album.id),
+                ),
+                CRONTAB_WITH_ALBUMS_FETCHER,
+            ).id
+            fun history(taskId: Long) = sql.saveCommand(CrontabHistory {
+                crontabId = taskId
+                startTime = Instant.EPOCH
+                endTime = Instant.ofEpochSecond(1)
+                fetchedAllAssets = true
+            }, SaveMode.INSERT_ONLY).execute().modifiedEntity.id
+            fun detail(historyId: Long, assetId: Long, name: String, downloaded: Boolean = true,
+                       verified: Boolean = true, patched: Boolean = false) {
+                sql.saveCommand(CrontabHistoryDetail {
+                    crontabHistoryId = historyId
+                    this.assetId = assetId
+                    downloadTime = Instant.EPOCH
+                    filePath = directory.resolve(name).toString()
+                    downloadCompleted = downloaded
+                    sha1Verified = verified
+                    exifFilled = patched
+                    fsTimeUpdated = patched
+                }, SaveMode.INSERT_ONLY).execute()
+            }
+
+            val first = asset("first")
+            val second = asset("second")
+            val a = task("A")
+            val b = task("B")
+            val other = history(b)
+            assertEquals(a, other) // B 的历史 ID 恰好等于 A 的任务 ID。
+            detail(other, first, "B.jpg", patched = true)
+            fun allTargets(id: Long) = service.fetchPatchTargets(id).use { request ->
+                buildMap {
+                    request.forEachBatch { page ->
+                        assertTrue(page.size <= PatchTargets.BATCH)
+                        for ((path, asset) in page) assertNull(put(path, asset))
+                    }
+                }
+            }
+            assertTrue(allTargets(a).isEmpty())
+            val original = history(a)
+            detail(original, first, "A.jpg", patched = true)
+            detail(original, second, "B.jpg", downloaded = false)
+            val retry = history(a)
+            detail(retry, first, "copy.jpg")
+            detail(retry, second, "unchecked.jpg", verified = false)
+            detail(history(a), first, "copy.jpg")
+            detail(history(a), second, "A.jpg")
+
+            fun targets(id: Long) = allTargets(id).mapKeys { it.key.fileName.toString() }
+                .mapValues { it.value.id }
+            assertEquals(mapOf("A.jpg" to second, "copy.jpg" to first), targets(a))
+            assertEquals(mapOf("B.jpg" to first), targets(b))
+            repeat(260) { detail(original, first, "page-$it.jpg") }
+            detail(retry, second, "page-0.jpg")
+            detail(retry, first, "page-0.jpg", verified = false)
+            service.fetchPatchTargets(a).use { snapshot ->
+                detail(history(a), second, "new.jpg")
+                val sizes = mutableListOf<Int>()
+                val found = mutableMapOf<String, Long>()
+                snapshot.forEachBatch { page ->
+                    sizes += page.size
+                    for ((path, item) in page) assertNull(found.put(path.fileName.toString(), item.id))
+                }
+                assertEquals(listOf(128, 128, 6), sizes)
+                assertEquals(second, found["page-0.jpg"])
+                assertFalse(found.containsKey("new.jpg"))
+                assertEquals(262, found.size)
+            }
+            assertEquals(263, targets(a).size)
+        }
+    }
+
+    @Test
+    fun onlyRegisteredHistoryIsRunningAndEachRunStartsEmpty(@TempDir directory: Path) {
+        withTestService(directory) { sql, service, _ ->
+            val account = insertAccount(sql, CloudProvider.XIAOMI, "10010")
+            val crontab = service.createCrontab(
+                CrontabCreateInput(
+                    name = "running",
+                    description = "",
+                    enabled = true,
+                    syncMode = CrontabSyncMode.FULL,
+                    config = baseConfig(false),
+                    accountId = account,
+                    albumIds = emptyList(),
+                ),
+                CRONTAB_WITH_ALBUMS_FETCHER,
+            )
+            // 中断记录的时间比本轮更晚，不能依赖时钟排序猜测当前 ID。
+            sql.saveCommand(CrontabHistory {
+                crontabId = crontab.id
+                startTime = Instant.now().plusSeconds(3600)
+                endTime = null
+                fetchedAllAssets = true
+            }, SaveMode.INSERT_ONLY).execute()
+            fun runningIds() = service.listCrontabHistoryGroups(crontab.id, 0, 10).rows.filter { it.running }.map { it.historyId }
+            fun stats() = service.getCrontabCurrentStats(crontab.id)
+            assertTrue(runningIds().isEmpty())
+            assertNull(stats().historyId)
+            val aborted = assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    service.withRunningHistory(crontab) { history, progress ->
+                        assertEquals(listOf(history.id), runningIds())
+                        assertEquals(history.id, stats().historyId)
+                        assertNull(stats().assetCount)
+                        service.finishCrontabHistoryFetchedAllAssets(history)
+                        progress.track {
+                            progress.written(4096)
+                            val current = stats()
+                            assertEquals(0L, current.assetCount)
+                            assertEquals(4096L, current.downloadedBytes)
+                            assertEquals(1, current.activeDownloads)
+                            assertTrue(current.bytesPerSecond > 0)
+                        }
+                        error("simulated abort")
+                    }
+                }
+            }
+            assertEquals("simulated abort", aborted.message)
+            assertTrue(runningIds().isEmpty())
+            assertNull(stats().historyId)
+            assertEquals(0L, stats().downloadedBytes)
+            runBlocking {
+                service.withRunningHistory(crontab) { history, _ ->
+                    assertEquals(listOf(history.id), runningIds())
+                    assertEquals(0L, stats().downloadedBytes)
+                    service.finishCrontabHistory(history)
+                    assertTrue(runningIds().isEmpty())
+                    assertNull(stats().historyId)
+                }
+            }
+            assertTrue(runningIds().isEmpty())
         }
     }
 
@@ -282,7 +480,11 @@ class CrontabServiceTest {
                 setDatabaseNamingStrategy(DefaultDatabaseNamingStrategy.LOWER_CASE)
             }
             val refreshes = mutableListOf<Pair<Boolean, Boolean>>()
-            val service = CrontabService(sql).apply {
+            val storage = com.coooolfan.xiaomialbumsyncer.platform.ugos.UgosStorage(
+                com.coooolfan.xiaomialbumsyncer.config.AppRuntimeConfig(com.coooolfan.xiaomialbumsyncer.platform.AppPlatform.STANDALONE),
+                com.fasterxml.jackson.databind.ObjectMapper(),
+            )
+            val service = CrontabService(sql, storage).apply {
                 onRefreshSchedulers = { reloadJobs, reconcilePush ->
                     refreshes += reloadJobs to reconcilePush
                 }

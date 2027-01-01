@@ -3,6 +3,18 @@ package com.coooolfan.xiaomialbumsyncer.service
 import org.noear.solon.annotation.Managed
 
 
+internal fun currentJvmMode(
+    vmInfo: String = System.getProperty("java.vm.info", ""),
+    configured: String? = System.getProperty("xas.jvm.mode"),
+): String {
+    if (vmInfo.contains("interpreted", ignoreCase = true)) return "interpreted"
+    return when (configured?.trim()?.lowercase()) {
+        "c1" -> "c1"
+        "interpreted" -> "interpreted"
+        else -> "mixed"
+    }
+}
+
 @Managed
 class DebugService {
 
@@ -39,6 +51,11 @@ class DebugService {
         sb.appendLine("Java Version: ${System.getProperty("java.version")}")
         sb.appendLine("Java Vendor: ${System.getProperty("java.vendor")}")
         sb.appendLine("Java VM Name: ${System.getProperty("java.vm.name")}")
+        sb.appendLine("java.vm.info: ${System.getProperty("java.vm.info", "")}")
+        sb.appendLine("xas.jvm.mode: ${currentJvmMode()}")
+        for (key in listOf("xas.ugos.proc", "xas.ugos.cpuinfo")) {
+            System.getProperty(key)?.lowercase()?.toBooleanStrictOrNull()?.let { sb.appendLine("$key: $it") }
+        }
         sb.appendLine("OS: ${System.getProperty("os.name")} ${System.getProperty("os.arch")}")
         sb.appendLine("Available Processors: ${runtime.availableProcessors()}")
 
